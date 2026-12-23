@@ -1,10 +1,16 @@
 import os, time, pandas as pd, streamlit as st
+import altair as alt
 import llm
 from core import load, train_intel
 from planner import candidates, plan
 
-st.set_page_config(page_title="Spend It Right", layout="wide")
-st.title("Spend It Right")
+st.set_page_config(page_title="Spend It Right", page_icon="🎯", layout="wide")
+st.markdown("""<style>
+.hero{padding:28px 32px;border-radius:18px;background:linear-gradient(120deg,#1b1145,#5b2ec9 60%,#0e7490);color:#fff;margin-bottom:18px}
+.hero h1{margin:0;padding:0;font-size:2.4rem;color:#fff}.hero p{margin:6px 0 0;opacity:.85}
+[data-testid="stMetric"]{border:1px solid rgba(139,92,246,.4);border-radius:14px;padding:14px 18px;background:rgba(139,92,246,.08)}
+</style><div class="hero"><h1>🎯 Spend It Right</h1><p>Back creators with evidence, not follower counts.</p></div>""",
+            unsafe_allow_html=True)
 if os.path.exists("data/SYNTHETIC"):
     st.error("Demo data: creators and results are made up.")
 
@@ -44,35 +50,79 @@ s = st.session_state
 s.setdefault("cfg", dict(goal="Reach first-time buyers", keywords=["skincare", "beauty"],
                          avoid=["cure"], budget=1_000_000, exclude=[], risk=0.3))
 s.setdefault("chat", [])
-brief = st.text_area("Campaign brief", "Sunscreen for daily use. Topics: skincare, beauty. Avoid: cure. Budget ₹10,00,000")
-s.cfg["risk"] = st.slider("Caution", 0.0, 1.0, 0.3)
-if st.button("Make plan"):
+with st.sidebar:
+    st.header("📝 Campaign")
+    brief = st.text_area("Brief", "Sunscreen for daily use. Topics: skincare, beauty. Avoid: cure. Budget ₹10,00,000", height=130)
+    risk = st.slider("Caution", 0.0, 1.0, 0.3, help="Higher values prefer creators with narrower view ranges.")
+    make = st.button("✨ Make plan", type="primary", width="stretch")
+s.cfg["risk"] = risk
+if make:
     s.cfg = llm.read_brief(brief, s.cfg); s.go = True
+
 msg = st.chat_input("Ask a question or change the plan")
 if msg:
     before = dict(s.cfg)
-    if any(w in msg.lower() for w in ["cut", "budget", "change", "remove", "drop", "exclude", "avoid", "topic"]) and "?" not in msg:
+    words = ["cut", "budget", "change", "remove", "drop", "exclude", "avoid", "topic"]
+    if any(w in msg.lower() for w in words) and "?" not in msg:
         s.cfg = llm.read_brief(msg, s.cfg)
     s.go = True
-if s.get("go"):
+
+if not s.get("go"):
+    a, b, d = st.columns(3)
+    for col, title, text in [(a, "📈 Trend Scout", "Forecasts which topics will grow."),
+                             (b, "🔮 Influencer Intel", "Predicts views with a low-high range."),
+                             (d, "🛡️ Campaign Auditor", "Flags unusual creator histories.")]:
+        with col.container(border=True):
+            st.subheader(title); st.write(text)
+    st.info("Write your brief in the sidebar, then press **Make plan**.")
+    st.stop()
+
+with st.spinner("The agents are working. The first run can take a few minutes."):
     res = run(s.cfg)
-    if res is None:
-        st.warning("No valid plan. Change the topics or raise the budget.")
-    else:
-        p, rej, c, dec, secs = res
-        if msg:
-            reply = llm.answer(msg, facts(p, rej, c, dec, s.cfg)) if s.cfg == before else f"Plan updated. Spend is now ₹{p.amount.sum():,}."
-            s.chat += [("user", msg), ("assistant", reply)]
-        cols = ["creator_id", "posts", "amount", "low", "expected", "high", "hot", "doubt", "concern"]
-        st.subheader(f"Plan: ₹{p.amount.sum():,} of ₹{s.cfg['budget']:,}")
-        st.dataframe(p[cols], hide_index=True)
-        st.caption("Low and high are summed per-post estimates. Past posts do not prove future results. "
-                   "The plan would change with new posts, a drop in an audit score, or new rising topics.")
-        st.subheader("Rejected candidates"); st.dataframe(rej[["creator_id", "cost", "expected", "doubt", "concern"]], hide_index=True)
-        st.subheader("Disagreements settled"); st.write(dec or "None this time.")
-        st.caption(f"{secs:.1f}s. LLM tokens this session: {llm.usage['input']} in, {llm.usage['output']} out.")
-        if st.button("Approve plan"):
-            st.success("Approved. No money is moved by this app.")
-        st.download_button("Download plan", p[cols].to_csv(index=False), "plan.csv")
-for role, text in s.chat:
-    st.chat_message(role).write(text)
+if res is None:
+    st.warning("No valid plan. Change the topics or raise the budget.")
+    st.stop()
+p, rej, c, dec, secs = res
+if msg:
+    reply = llm.answer(msg, facts(p, rej, c, dec, s.cfg)) if s.cfg == before else f"Plan updated. Spend is now ₹{p.amount.sum():,}."
+    s.chat += [("user", msg), ("assistant", reply)]
+
+m = st.columns(4)
+m[0].metric("Spend", f"₹{p.amount.sum():,}", f"of ₹{s.cfg['budget']:,}", delta_color="off")
+m[1].metric("Creators", len(p))
+m[2].metric("Posts", int(p.posts.sum()))
+m[3].metric("Expected views", f"{p.expected.sum():,.0f}", f"{p.low.sum():,.0f} to {p.high.sum():,.0f}", delta_color="off")
+
+link = {"channel": st.column_config.LinkColumn("Channel", display_text="Open ↗")}
+def show(df, cols):
+    df = df.assign(channel="https://www.youtube.com/channel/" + df.creator_id.astype(str))
+    st.dataframe(df[["channel"] + cols], hide_index=True, width="stretch", column_config=link)
+
+cols = ["creator_id", "posts", "amount", "low", "expected", "high", "doubt", "concern"]
+t1, t2, t3, t4 = st.tabs(["✅ Plan", "❌ Rejected", "⚖️ Disagreements", "💬 Questions"])
+with t1:
+    base = alt.Chart(p).encode(y=alt.Y("creator_id:N", sort="-x", title=None))
+    st.altair_chart(base.mark_bar(height=8, color="#8b5cf6", opacity=.45).encode(
+        x=alt.X("low:Q", title="Views: low, expected (dot), high"), x2="high:Q")
+        + base.mark_circle(size=140, color="#22d3ee").encode(x="expected:Q"), width="stretch")
+    show(p, cols)
+    st.caption("Low and high are summed per-post estimates. Past posts do not prove future results. "
+               "New posts, new rising topics or an auditor concern would change the plan.")
+    x, y = st.columns(2)
+    if x.button("Approve plan", type="primary", width="stretch"):
+        st.success("Approved. No money is moved by this app.")
+    y.download_button("Download plan", p[cols].to_csv(index=False), "plan.csv", width="stretch")
+with t2:
+    show(rej, ["creator_id", "cost", "expected", "doubt", "concern"])
+with t3:
+    if not dec:
+        st.info("The agents had no disagreement this time.")
+    for cid, d in dec.items():
+        with st.container(border=True):
+            st.markdown(f"**{cid}**: {d.get('decision', '').upper()}"); st.write(d.get("reason", ""))
+with t4:
+    if not s.chat:
+        st.write("Type in the box below, for example: *Why not* followed by a creator ID.")
+    for role, text in s.chat:
+        st.chat_message(role).write(text)
+st.caption(f"{secs:.1f}s · LLM tokens this session: {llm.usage['input']} in, {llm.usage['output']} out")
