@@ -50,22 +50,48 @@ s = st.session_state
 s.setdefault("cfg", dict(goal="Reach first-time buyers", keywords=["skincare", "beauty"],
                          avoid=["cure"], budget=1_000_000, exclude=[], risk=0.3))
 s.setdefault("chat", [])
-with st.sidebar:
-    st.header("📝 Campaign")
-    brief = st.text_area("Brief", "Sunscreen for daily use. Topics: skincare, beauty. Avoid: cure. Budget ₹10,00,000", height=130)
-    risk = st.slider("Caution", 0.0, 1.0, 0.3, help="Higher values prefer creators with narrower view ranges.")
-    make = st.button("✨ Make plan", type="primary", width="stretch")
-s.cfg["risk"] = risk
-if make:
-    s.cfg = llm.read_brief(brief, s.cfg); s.go = True
+def sync():
+    """Show the current settings in the sidebar boxes."""
+    s.f_topics, s.f_avoid = ", ".join(s.cfg["keywords"]), ", ".join(s.cfg["avoid"])
+    s.f_budget = int(s.cfg["budget"])
 
+def split(text):
+    return [w.strip() for w in text.split(",") if w.strip()]
+
+def from_brief():
+    s.cfg = llm.read_brief(s.brief, s.cfg)
+    sync()
+
+if "f_topics" not in s:
+    sync()
+
+# Chat is read first, so a change made there also shows in the boxes
 msg = st.chat_input("Ask a question or change the plan")
 if msg:
     before = dict(s.cfg)
     words = ["cut", "budget", "change", "remove", "drop", "exclude", "avoid", "topic"]
     if any(w in msg.lower() for w in words) and "?" not in msg:
         s.cfg = llm.read_brief(msg, s.cfg)
+        sync()
     s.go = True
+
+with st.sidebar:
+    st.header("📝 Campaign")
+    st.text_input("🎯 Topics", key="f_topics", help="Separate with commas.")
+    st.text_input("🚫 Avoid", key="f_avoid", help="Separate with commas.")
+    st.number_input("💰 Budget (₹)", min_value=20_000, max_value=10_000_000, step=50_000, key="f_budget")
+    risk = st.slider("🛡️ Caution", 0.0, 1.0, 0.3, help="Higher values prefer creators with narrower view ranges.")
+    make = st.button("✨ Make plan", type="primary", width="stretch")
+    with st.expander("Or paste a plain-language brief"):
+        st.text_area("Brief", key="brief", placeholder="Sunscreen. Topics: skincare, beauty. Avoid: cure. Budget ₹10,00,000")
+        st.button("Fill the boxes", on_click=from_brief, width="stretch")
+s.cfg["risk"] = risk
+if make:
+    if split(s.f_topics):
+        s.cfg.update(keywords=split(s.f_topics), avoid=split(s.f_avoid), budget=int(s.f_budget))
+        s.go = True
+    else:
+        st.sidebar.error("Add at least one topic.")
 
 if not s.get("go"):
     a, b, d = st.columns(3)
