@@ -6,10 +6,30 @@ from planner import candidates, plan
 
 st.set_page_config(page_title="Spend It Right", page_icon="🎯", layout="wide")
 st.markdown("""<style>
+.stApp{background-image:
+ radial-gradient(rgba(139,92,246,.22) 1px,transparent 1.5px),
+ radial-gradient(circle at 90% 5%,rgba(139,92,246,.30),transparent 38%),
+ radial-gradient(circle at 25% 95%,rgba(34,211,238,.22),transparent 42%),
+ radial-gradient(circle at 70% 60%,rgba(236,72,153,.13),transparent 35%);
+ background-size:26px 26px,100% 100%,100% 100%,100% 100%;background-attachment:fixed}
+[data-testid="stHeader"]{background:transparent}
+[data-testid="stSidebar"]{background-image:linear-gradient(180deg,rgba(139,92,246,.20),rgba(34,211,238,.08))}
+.team{display:inline-block;margin-top:14px;padding:4px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.5);font-weight:700}
+.stApp{background-image:
+ radial-gradient(circle at 12% 8%,rgba(139,92,246,.30),transparent 38%),
+ radial-gradient(circle at 92% 18%,rgba(34,211,238,.24),transparent 36%),
+ radial-gradient(circle at 70% 95%,rgba(236,72,153,.20),transparent 42%),
+ radial-gradient(rgba(139,92,246,.22) 1px,transparent 1.6px);
+ background-size:auto,auto,auto,24px 24px;background-attachment:fixed}
+[data-testid="stHeader"]{background:transparent}
+[data-testid="stBottom"]>div{background:transparent}
+[data-testid="stSidebar"]{background-image:linear-gradient(180deg,rgba(139,92,246,.20),rgba(34,211,238,.08))}
+[data-testid="stVerticalBlockBorderWrapper"]{border-radius:16px}
+.hero{box-shadow:0 14px 40px rgba(91,46,201,.35)}
 .hero{padding:28px 32px;border-radius:18px;background:linear-gradient(120deg,#1b1145,#5b2ec9 60%,#0e7490);color:#fff;margin-bottom:18px}
 .hero h1{margin:0;padding:0;font-size:2.4rem;color:#fff}.hero p{margin:6px 0 0;opacity:.85}
 [data-testid="stMetric"]{border:1px solid rgba(139,92,246,.4);border-radius:14px;padding:14px 18px;background:rgba(139,92,246,.08)}
-</style><div class="hero"><h1>🎯 Spend It Right</h1><p>Back creators with evidence, not follower counts.</p></div>""",
+</style><div class="hero"><h1>🎯 Spend It Right</h1><p>Back creators with evidence, not follower counts.</p><span class="team">⚡ Team PunkkX</span></div>""",
             unsafe_allow_html=True)
 if os.path.exists("data/SYNTHETIC"):
     st.error("Demo data: creators and results are made up.")
