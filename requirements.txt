@@ -1,0 +1,7 @@
+numpy
+pandas
+lightgbm
+scikit-learn
+scipy>=1.9
+streamlit
+anthropic
