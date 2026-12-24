@@ -5,7 +5,7 @@ app Settings -> Secrets). No key -> honest rule-based fallback, labelled as
 such in the UI. The LLM only reads/reasons/answers; every number it states
 must come from the models/planner (see the grounding check in answer()).
 """
-import os, re, json
+import copy, os, re, json
 
 # provider -> (env key, model env var, default model, (USD per 1M in, out) estimate)
 PROVIDERS = {
@@ -146,10 +146,25 @@ def read_brief(text, current):
     return new
 
 
+_settle_cache = {}
+
+
 def settle(conflicts):
-    """conflicts: creators Trend Scout favours but Campaign Auditor doubts."""
+    """conflicts: creators Trend Scout favours but Campaign Auditor doubts.
+
+    Decisions are cached per clash set (+ provider/model): re-planning with
+    only the budget changed, or asking chat questions, must not re-call the
+    LLM or let nondeterministic decisions change the plan between questions.
+    """
     if not conflicts:
         return {}
+    p = provider()
+    key = (p[0] if p else "fallback", p[2] if p else "",
+           tuple(sorted((str(c.get("creator_id")), tuple(c.get("hot") or []),
+                         str(c.get("concern")), round(float(c.get("doubt") or 0), 4))
+                        for c in conflicts)))
+    if key in _settle_cache:
+        return copy.deepcopy(_settle_cache[key])
     out = as_json(ask('Trend Scout favours these creators, Campaign Auditor doubts them. For each, decide '
         'keep, reduce or drop. JSON only: {"<id>": {"decision": "...", "reason": "..."}}. '
         'Use no numbers that are not given.', json.dumps(conflicts, default=str))) or {}
@@ -159,6 +174,7 @@ def settle(conflicts):
             out[c["creator_id"]] = {"decision": "reduce", "reason":
                 f"Rule: on a rising topic ({', '.join(c.get('hot') or []) or 'trend'}) but auditor doubt "
                 f"{c.get('doubt', 0):.2f} ({c.get('concern')}), so weighted down, not dropped."}
+    _settle_cache[key] = copy.deepcopy(out)
     return out
 
 
@@ -238,6 +254,61 @@ def _target(question, context):
             if r.get("row") == n:
                 return r, "chosen"
     return None, None
+
+
+def target(question, context):
+    """Public wrapper for _target(): (record, 'chosen'|'rejected') or (None, None)."""
+    return _target(question, context)
+
+
+def trim_facts(question, facts, context=None):
+    """Shrink the evidence sent to the LLM for one question.
+
+    The full facts carry a long evidence line for every chosen + rejected
+    creator (~13 lines, several thousand tokens). A why/why-not question
+    only needs the plan summary, that creator's full line, and the
+    weakest-chosen comparison; a generic question gets the summary plus
+    one compact line per creator. The deterministic fallback still uses
+    the full structured context, so answer quality is unchanged.
+    """
+    if not context:
+        return facts
+    lines = [l for l in str(facts).splitlines() if l.strip()]
+    if not lines:
+        return facts
+    summary, body = lines[0], lines[1:]
+    r, kind = _target(question, context)
+    if r is None and re.search(r"\bwhy\b", question, re.I) and context.get("chosen"):
+        r, kind = context["chosen"][0], "chosen"
+    if r is not None:
+        picked = [summary]
+        target_lines = [l for l in body if str(r.get("creator_id", "")) in l]
+        picked += target_lines[:1]
+        chosen = context.get("chosen") or []
+        if chosen:
+            weakest = min(chosen, key=lambda x: x.get("views_per_rupee", 0))
+            if weakest.get("creator_id") != r.get("creator_id"):
+                wl = [l for l in body if str(weakest.get("creator_id", "")) in l]
+                if wl:
+                    picked.append("Weakest-value chosen creator, for comparison: " + wl[0])
+        return "\n".join(picked)
+    compact = [summary]
+    for rec in context.get("chosen", []):
+        compact.append(
+            f"row {rec.get('row')}: {rec.get('creator_id')} CHOSEN; "
+            f"{plural(rec.get('posts', 1), 'post')} for {inr(rec.get('amount', 0))}; "
+            f"expected {views_fmt(rec.get('expected_total', 0))} views; "
+            f"value {rec.get('views_per_rupee', 0):.2f} views per rupee; "
+            f"topic fit {rec.get('topic_fit', 0):.0%}; rising topics "
+            f"{', '.join(rec.get('hot') or []) or 'none'}; auditor doubt "
+            f"{rec.get('doubt', 0):.2f} ({rec.get('concern', 'none')}).")
+    for rec in (context.get("rejected") or [])[:3]:
+        compact.append(
+            f"rejected: {rec.get('creator_id')} NOT CHOSEN; {inr(rec.get('cost', 0))} per post; "
+            f"expected {views_fmt(rec.get('expected_per_post', 0))} views per post; "
+            f"value {rec.get('views_per_rupee', 0):.2f} views per rupee; "
+            f"auditor doubt {rec.get('doubt', 0):.2f} ({rec.get('concern', 'none')}).")
+    return "\n".join(compact)
 
 
 def _evidence_sentences(r, kind, context):
@@ -320,6 +391,7 @@ _EVIDENCE_WORDS = ("topic", "uplift", "doubt", "views per rupee", "rising",
 
 
 def answer(question, facts, context=None):
+    facts = trim_facts(question, facts, context)
     out = ask(
         "You are explaining a creator spending plan to a brand manager. "
         "Answer in 3 to 5 plain-language sentences and explain WHY, using the evidence in "

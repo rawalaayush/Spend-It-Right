@@ -86,6 +86,17 @@ def funnel(posts, creators, date, keywords, avoid, budget, doubt_df=None):
     return counts, nearest
 
 
+def _indian(x):
+    """Indian digit grouping: 1000000 -> 10,00,000 (not 1,000,000)."""
+    x = int(round(x)); s = str(abs(x))
+    if len(s) > 3:
+        head, tail, parts = s[:-3], s[-3:], []
+        while len(head) > 2:
+            parts.insert(0, head[-2:]); head = head[:-2]
+        s = ",".join(([head] if head else []) + parts + [tail])
+    return ("-" if x < 0 else "") + s
+
+
 def constraint_check(p, budget):
     """(label, ok, detail) for every brief limit, computed from the actual plan."""
     if p is None or not len(p):
@@ -100,9 +111,9 @@ def constraint_check(p, budget):
         ("At most 2 creators with 10L+ followers", int((p.followers >= 1_000_000).sum()) <= 2,
          f"{int((p.followers >= 1_000_000).sum())} such creators"),
         ("Prices from the rate card", bool(per_post.isin(RATE_CARD).all()),
-         "₹" + "/₹".join(f"{int(x):,}" for x in sorted(per_post.unique())) + " per post"),
+         "₹" + "/₹".join(_indian(x) for x in sorted(per_post.unique())) + " per post"),
         ("Spend within budget", bool(p.amount.sum() <= budget),
-         f"₹{int(p.amount.sum()):,} of ₹{int(budget):,}"),
+         f"₹{_indian(p.amount.sum())} of ₹{_indian(budget)}"),
     ]
 
 

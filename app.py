@@ -1,4 +1,4 @@
-import os, time, numpy as np, pandas as pd, streamlit as st
+import copy, hashlib, json, os, re, time, numpy as np, pandas as pd, streamlit as st
 import altair as alt
 import llm
 from agents import trends, audit, CONCERN_MEANING
@@ -37,16 +37,14 @@ if os.path.exists("data/SYNTHETIC"):
     st.error("Demo data: creators and results are made up.")
 
 
+def indian(x):
+    """Indian digit grouping: 1000000 -> 10,00,000 (not 1,000,000)."""
+    return llm.indian(x)
+
+
 def inr(x):
     """Indian-format rupees: 1000000 -> ₹10,00,000."""
-    x = int(round(x)); s = str(abs(x))
-    if len(s) > 3:
-        head, tail = s[:-3], s[-3:]
-        parts = []
-        while len(head) > 2:
-            parts.insert(0, head[-2:]); head = head[:-2]
-        s = ",".join(([head] if head else []) + parts + [tail])
-    return ("-₹" if x < 0 else "₹") + s
+    return "₹" + indian(x) if x >= 0 else "-₹" + indian(-x)
 
 
 def views(x):
@@ -54,7 +52,7 @@ def views(x):
         return f"{x / 1e7:.2f} Cr"
     if x >= 1e5:
         return f"{x / 1e5:.1f}L"
-    return f"{x:,.0f}"
+    return indian(x)
 
 
 def label(x):
@@ -245,6 +243,39 @@ s.setdefault("cfg", dict(goal="Reach first-time buyers", audience="Ages 18-30, s
                          keywords=["skincare", "beauty"], avoid=["cure"],
                          budget=1_000_000, exclude=[], risk=0.3))
 s.setdefault("chat", [])
+s.setdefault("plan_cache", None)       # {"key", "res", "secs", "diag"} for ONE cfg
+s.setdefault("usage_snapshot", dict(llm.usage))
+s.setdefault("last_action", None)      # (label, tokens_in, tokens_out)
+
+
+def cfg_key(cfg):
+    """Hash of everything that changes the computed plan. Goal/audience only
+    change wording, not the plan, so they are deliberately excluded: editing
+    them (or asking a question) must not trigger a re-plan or an LLM settle."""
+    norm = dict(keywords=sorted(w.strip().lower() for w in cfg["keywords"] if w.strip()),
+                avoid=sorted(w.strip().lower() for w in cfg["avoid"] if w.strip()),
+                budget=int(cfg["budget"]), risk=round(float(cfg.get("risk", 0.3)), 4),
+                exclude=sorted(set(cfg.get("exclude") or [])))
+    return hashlib.sha256(json.dumps(norm, sort_keys=True).encode()).hexdigest()
+
+
+def record_last_action(label):
+    """Tokens spent since the previous rerun's footer, for the footer line.
+    Only updated when this rerun actually did something (question, plan
+    change, Make plan), so idle reruns keep showing the last real action."""
+    snap = s.get("usage_snapshot") or {"input": 0, "output": 0}
+    din = llm.usage["input"] - snap.get("input", 0)
+    dout = llm.usage["output"] - snap.get("output", 0)
+    if label or din or dout:
+        s.last_action = (label or "LLM call", din, dout)
+    s.usage_snapshot = dict(llm.usage)
+
+
+def last_action_text():
+    if not s.get("last_action"):
+        return ""
+    label, din, dout = s.last_action
+    return f" · last action ({label}): +{indian(din)} in, +{indian(dout)} out"
 
 
 def sync():
@@ -266,11 +297,24 @@ if "f_topics" not in s:
     sync()
 
 msg = st.chat_input("Ask a question or change the plan — e.g. Why not <creator_id>? / Cut the budget to ₹6,00,000")
-before = dict(s.cfg)
+before = copy.deepcopy(s.cfg)
+change_intent = False
 if msg:
     words = ["cut", "budget", "change", "remove", "drop", "exclude", "avoid", "topic"]
     if any(w in msg.lower() for w in words) and "?" not in msg:
-        s.cfg = llm.read_brief(msg, s.cfg)
+        change_intent = True
+        # Fast path: a plain budget-only instruction needs no LLM call.
+        simple = re.fullmatch(
+            r"(?:please\s+)?(?:cut|change|set|reduce|increase|make)?\s*(?:the\s+)?budget\s+"
+            r"(?:to\s+)?₹?\s*([\d,]+)\s*(lakh|lakhs|l)?\.?",
+            msg.strip(), re.I)
+        if simple:
+            amount = int(simple.group(1).replace(",", ""))
+            if simple.group(2):
+                amount *= 100_000
+            s.cfg = {**s.cfg, "budget": amount}
+        else:
+            s.cfg = llm.read_brief(msg, s.cfg)
         sync()
     s.go = True
 
@@ -308,16 +352,30 @@ if not s.get("go"):
             "The first plan trains the models and shows each stage; after that, plans are cached and fast.")
     st.stop()
 
-with st.status("Asking the agents… (first plan trains the models; later plans are cached)",
-               expanded=True) as status:
-    res = run(s.cfg, status)
-    status.update(label="Plan ready" if res is not None else "No valid plan for this brief",
-                  state="complete" if res is not None else "error", expanded=False)
+# Plan cache: recompute ONLY when the plan-relevant cfg changed. A pure
+# chat question (why / why-not / general) reuses the cached plan, candidates
+# and settle decisions — no candidates(), no planner, no llm.settle() call,
+# so the plan cannot drift between questions and no tokens are burned.
+key = cfg_key(s.cfg)
+cache = s.get("plan_cache")
+replanned = not (cache and cache.get("key") == key)
+if replanned:
+    with st.status("Asking the agents… (first plan trains the models; later plans are cached)",
+                   expanded=True) as status:
+        res = run(s.cfg, status)
+        status.update(label="Plan ready" if res is not None else "No valid plan for this brief",
+                      state="complete" if res is not None else "error", expanded=False)
+    diag = None
+    if res is None:
+        posts, creators, date, _ = setup()
+        diag = funnel(posts, creators, date, s.cfg["keywords"], s.cfg["avoid"],
+                      s.cfg["budget"], doubt_df=agent_outputs()[1])
+    cache = s.plan_cache = {"key": key, "res": res, "diag": diag,
+                            "secs": res[4] if res is not None else 0.0}
+res, secs = cache["res"], cache["secs"]
 
 if res is None:
-    posts, creators, date, _ = setup()
-    counts, nearest = funnel(posts, creators, date, s.cfg["keywords"], s.cfg["avoid"],
-                             s.cfg["budget"], doubt_df=agent_outputs()[1])
+    counts, nearest = cache["diag"]
     st.warning("No valid plan for this brief — here is exactly where creators dropped out:")
     st.dataframe(pd.DataFrame({"Stage": list(counts), "Creators left": list(counts.values())}),
                  hide_index=True, width="stretch")
@@ -329,20 +387,38 @@ if res is None:
         s.chat += [("user", msg), ("assistant",
                     "No plan could be built: " + "; ".join(f"{k}: {v}" for k, v in counts.items())
                     + ". Topics present in the data: " + ", ".join(nearest))]
+    if s.chat:
+        with st.expander("💬 Chat history", expanded=True):
+            for role, text in s.chat:
+                st.chat_message(role).write(text)
+    record_last_action("plan change" if change_intent else "question" if msg else
+                       "Make plan" if make else "re-plan" if replanned else None)
+    st.caption(f"{llm.status()['label']} · LLM tokens this session: "
+               f"{indian(llm.usage['input'])} in, {indian(llm.usage['output'])} out"
+               f"{last_action_text()} · {llm.cost_label()}")
     st.stop()
 
-p, rej, c, dec, secs = res
+p, rej, c, dec, _secs = res
 if msg:
-    ctx = plan_context(p, rej, dec, s.cfg)
-    reply = (llm.answer(msg, facts(p, rej, c, dec, s.cfg, ctx), ctx) if s.cfg == before
-             else f"Plan updated. Spend is now {inr(p.amount.sum())} on "
-                  f"{llm.plural(len(p), 'creator')} and {llm.plural(int(p.posts.sum()), 'post')}, "
-                  f"expected {views(p.expected.sum())} views "
-                  f"(80% range {views(p.low.sum())} to {views(p.high.sum())}).")
+    if change_intent and cfg_key(s.cfg) == cfg_key(before):
+        reply = ("No change needed — the current plan already matches that. "
+                 f"Spend is {inr(p.amount.sum())} on {llm.plural(len(p), 'creator')} and "
+                 f"{llm.plural(int(p.posts.sum()), 'post')}, expected "
+                 f"{views(p.expected.sum())} views.")
+    elif change_intent:
+        reply = (f"Plan updated. Spend is now {inr(p.amount.sum())} on "
+                 f"{llm.plural(len(p), 'creator')} and {llm.plural(int(p.posts.sum()), 'post')}, "
+                 f"expected {views(p.expected.sum())} views "
+                 f"(80% range {views(p.low.sum())} to {views(p.high.sum())}).")
+    else:
+        ctx = plan_context(p, rej, dec, s.cfg)
+        reply = llm.answer(msg, facts(p, rej, c, dec, s.cfg, ctx), ctx)
     s.chat += [("user", msg), ("assistant", reply)]
-    with st.container(border=True):
-        st.chat_message("user").write(msg)
-        st.chat_message("assistant").write(reply)
+
+if s.chat:
+    with st.expander("💬 Chat history", expanded=True):
+        for role, text in s.chat:
+            st.chat_message(role).write(text)
 
 m = st.columns(4)
 m[0].metric("Spend", inr(p.amount.sum()), f"of {inr(s.cfg['budget'])}", delta_color="off")
@@ -363,7 +439,7 @@ def show(df, cols, rename=None):
 def plan_table(df):
     out = pd.DataFrame({
         "creator_id": df.creator_id, "Creator": [label(x) for x in df.itertuples()],
-        "Followers": [f"{x:,.0f}" for x in df.followers],
+        "Followers": [indian(x) for x in df.followers],
         "Posts": df.posts.astype(int), "₹/post": [inr(x) for x in df.cost],
         "Amount": [inr(x) for x in df.amount],
         "Usual views/post": [views(x) for x in df.usual],
@@ -454,7 +530,7 @@ with t3:
     if len(rej):
         rt = pd.DataFrame({
             "creator_id": rej.creator_id, "Creator": [label(x) for x in rej.itertuples()],
-            "Followers": [f"{x:,.0f}" for x in rej.followers],
+            "Followers": [indian(x) for x in rej.followers],
             "₹/post": [inr(x) for x in rej.cost],
             "Expected views/post": [views(x) for x in rej.expected],
             "Views per ₹": [f"{x:.2f}" for x in rej.views_per_rupee],
@@ -494,7 +570,7 @@ with t4:
 with t5:
     st.write("Re-run the planner with one agent removed, same brief and budget. "
              "This shows what each agent actually contributes.")
-    key = (tuple(s.cfg["keywords"]), tuple(s.cfg["avoid"]), s.cfg["budget"], s.cfg["risk"])
+    ablation_key = cfg_key(s.cfg)
     if st.button("Run ablation", width="stretch"):
         posts, creators, date, (mod, wid) = setup()
         base_range = (float(np.median(np.log((c.low + 1) / (c.usual + 1)))),
@@ -516,8 +592,8 @@ with t5:
                              "Creators": len(pp) if pp is not None else 0,
                              "Posts": int(pp.posts.sum()) if pp is not None else 0,
                              "Expected views": views(pp.expected.sum()) if pp is not None else "no plan"})
-        s.ablation = (key, pd.DataFrame(rows))
-    if s.get("ablation", (None,))[0] == key:
+        s.ablation = (ablation_key, pd.DataFrame(rows))
+    if s.get("ablation", (None,))[0] == ablation_key:
         st.dataframe(s.ablation[1], hide_index=True, width="stretch")
         st.caption("Expected views use each variant's own predictions, so compare creator "
                    "choices and spend too — the backtest (backtest.py) scores variants on "
@@ -530,5 +606,10 @@ with t6:
     for role, text in s.chat:
         st.chat_message(role).write(text)
 
-st.caption(f"Planned in {secs:.1f}s · {llm.status()['label']} · LLM tokens this session: "
-           f"{llm.usage['input']} in, {llm.usage['output']} out · {llm.cost_label()}")
+record_last_action("plan change" if change_intent else "question" if msg else
+                   "Make plan" if make else "re-plan" if replanned else None)
+st.caption(f"Planned in {secs:.1f}s"
+           f"{'' if replanned else ' (cached plan — questions do not re-plan)'} · "
+           f"{llm.status()['label']} · LLM tokens this session: "
+           f"{indian(llm.usage['input'])} in, {indian(llm.usage['output'])} out"
+           f"{last_action_text()} · {llm.cost_label()}")

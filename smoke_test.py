@@ -18,9 +18,9 @@ def check_plan(p, budget, name):
     failed = [(n, d) for n, ok, d in constraint_check(p, budget) if not ok]
     assert not failed, f"{name}: constraint failures {failed}"
     print(f"{name}: {len(p)} creators, {int(p.posts.sum())} posts, "
-          f"spend ₹{int(p.amount.sum()):,} of ₹{budget:,}, "
-          f"expected {p.expected.sum():,.0f} views "
-          f"(80% range {p.low.sum():,.0f}–{p.high.sum():,.0f}) — all limits ✓")
+          f"spend {llm.inr(p.amount.sum())} of {llm.inr(budget)}, "
+          f"expected {llm.indian(p.expected.sum())} views "
+          f"(80% range {llm.indian(p.low.sum())}–{llm.indian(p.high.sum())}) — all limits ✓")
     return p
 
 
@@ -89,6 +89,64 @@ def llm_tests():
     finally:
         llm.ask = real_ask
     print("Why answers: rich LLM passes grounding, invented/thin answers -> rich fallback ✓")
+
+    # Settle cache: identical clash set must not re-call the LLM
+    settle_calls = {"n": 0}
+    def counting_ask(system, text):
+        settle_calls["n"] += 1
+        return '{"UCcache1": {"decision": "keep", "reason": "rising topic, doubt noted"}}'
+    try:
+        llm.ask = counting_ask
+        clash = [{"creator_id": "UCcache1", "hot": ["#skincare"], "concern": "gap", "doubt": 0.91}]
+        d1 = llm.settle(clash)
+        d2 = llm.settle([dict(clash[0])])
+        assert settle_calls["n"] == 1 and d1 == d2, (settle_calls, d1, d2)
+        d1["UCcache1"]["decision"] = "drop"  # mutating result must not poison cache
+        assert llm.settle(clash)["UCcache1"]["decision"] == "keep"
+        llm.settle([dict(clash[0], doubt=0.92)])  # changed clash -> new call
+        assert settle_calls["n"] == 2, settle_calls
+    finally:
+        llm.ask = real_ask
+    print("Settle cache: identical clash set = 1 LLM call, changed set re-calls ✓")
+
+    # Trimmed facts: why question sends summary + target + weakest only
+    big_ctx = dict(ctx)
+    big_ctx["chosen"] = [dict(rec, row=i + 1, creator_id=f"UCchosen{i}",
+                              views_per_rupee=3.30 - i * 0.4) for i in range(5)]
+    big_ctx["rejected"] = [dict(rej_rec, row=i + 1, creator_id=f"UCrejected{i}")
+                           for i in range(8)]
+    long_line = ("followers 1060000 (10,60,000); 1 post at ₹3,00,000 per post (raw 300000), "
+                 "amount ₹3,00,000 (raw 300000), 30% of budget; usual views per post 12.3L "
+                 "(raw 1226535); expected 9.9L views per post (raw 990000), 9.9L total "
+                 "(raw 990000); 80% range 2.3L to 37.2L per post (raw 230000 to 3700000); "
+                 "uplift -19%; topic fit 10%; rising topics #saree; auditor doubt 0.41 "
+                 "(spike: occasional very large posts); value 3.30 expected views per rupee. "
+                 "Why evidence: Strongest topic fit in the plan; low auditor doubt.")
+    full_facts = "\n".join(
+        ["Plan summary: budget ₹10,00,000 (raw 1000000); spent ₹10,00,000 (raw 1000000); "
+         "5 creators; 8 posts; expected 44.2L views (raw 4423905); 80% range 12.8L to "
+         "1.82 Cr (raw 1280657 to 18212068); topics skincare, beauty; avoid cure; caution 0.30."]
+        + [f"row {i + 1} (the creator in the plan table): UCchosen{i} — CHOSEN; {long_line}"
+           for i in range(5)]
+        + [f"rejected candidate {i + 1}: UCrejected{i} — NOT CHOSEN; {long_line}"
+           for i in range(8)])
+    trimmed = llm.trim_facts("Why was the first creator picked?", full_facts, big_ctx)
+    assert "UCchosen0" in trimmed and "UCchosen4" in trimmed  # target + weakest comparison
+    assert "UCchosen1" not in trimmed and "UCrejected0" not in trimmed, trimmed
+    approx = lambda t: len(t) / 4
+    assert approx(trimmed) < 1500, approx(trimmed)
+    generic = llm.trim_facts("How is the budget split?", full_facts, big_ctx)
+    assert approx(generic) < 1500 and "UCchosen4" in generic, generic
+    captured = {}
+    try:
+        llm.ask = lambda system, text: captured.update(system=system, text=text) or rich
+        llm.answer("Why was the first creator picked?", full_facts, big_ctx)
+    finally:
+        llm.ask = real_ask
+    prompt_tokens = approx(captured["system"] + captured["text"])
+    assert prompt_tokens < 1500, prompt_tokens
+    print(f"Trimmed facts: full ~{approx(full_facts):.0f} tokens -> why-question facts "
+          f"~{approx(trimmed):.0f}, whole prompt ~{prompt_tokens:.0f} tokens ✓")
 
     import requests
 
