@@ -3,7 +3,7 @@ import altair as alt
 import llm
 from agents import trends, audit, CONCERN_MEANING
 from core import load, train_intel
-from planner import candidates, plan, funnel, constraint_check
+from planner import candidates, plan, funnel, constraint_check, agent_effects, TREND_W, AUDIT_W
 
 # Streamlit Secrets -> environment, so llm.py can find the key (never hard-code keys)
 for _k in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY",
@@ -93,7 +93,7 @@ def get_candidates(keywords, avoid):
     m, w = trained()
     tr, doubt = agent_outputs()
     return candidates(posts, creators, date, list(keywords), list(avoid), m, w,
-                      hot_topics=list(tr.index), doubt_df=doubt)
+                      hot_topics=tr, doubt_df=doubt)
 
 
 def get_trends():
@@ -117,7 +117,12 @@ def run(cfg, status=None):
         return None
     clash = c[c.hot.map(bool) & (c.doubt > .8)].nlargest(10, "expected")
     say(f"⚖️ Settling {len(clash)} agent disagreement(s) ({llm.status()['label']})…")
-    dec = llm.settle(clash[["creator_id", "hot", "concern", "doubt"]].to_dict("records"))
+    boost, penalty, _ = agent_effects(c, cfg["risk"])
+    eff = {cid: (float(boost[n]), float(penalty[n])) for n, cid in enumerate(c.creator_id)}
+    clash_records = [dict(r, trend_boost_pct=round((eff[r["creator_id"]][0] - 1) * 100),
+                          trust_penalty_pct=round(eff[r["creator_id"]][1] * 100))
+                     for r in clash[["creator_id", "hot", "concern", "doubt"]].to_dict("records")]
+    dec = llm.settle(clash_records)
     say("💰 Planner: splitting the budget under the brief's limits…")
     p = plan(c, cfg["budget"], cfg["risk"], dec)
     if p is None:
@@ -137,7 +142,11 @@ def _why_bullets(p, rej, cfg):
         elif vpr[x.Index] >= vpr.median():
             b.append(f"Above-median value in the plan at {vpr[x.Index]:.2f} expected views per rupee")
         if x.hot:
-            b.append(f"On rising topic(s) {', '.join(x.hot)}, which Trend Scout forecasts to grow")
+            b.append(f"On rising topic(s) {', '.join(x.hot)}, which Trend Scout forecasts to grow "
+                     f"(+{(getattr(x, 'trend_boost', 1) - 1):.0%} planner value from the forecast)")
+        if getattr(x, "trust_penalty", 0) >= 0.03:
+            b.append(f"Campaign Auditor discounted expected views by {x.trust_penalty:.0%} "
+                     f"for doubt {x.doubt:.2f} at this Caution level")
         if x.uplift > 0:
             b.append(f"Predicted {x.uplift:+.0%} above their usual views, so momentum is with them")
         if x.topic_fit >= p.topic_fit.max() - 1e-9 and x.topic_fit > 0:
@@ -163,6 +172,9 @@ def plan_context(p, rej, dec, cfg):
         weakest = (f"For comparison, the weakest-value chosen creator still offers "
                    f"{w.expected / w.amount:.2f} expected views per rupee with auditor "
                    f"doubt {w.doubt:.2f} ({w.concern})")
+    rej_boost, rej_penalty, _ = agent_effects(rej, cfg.get("risk", 0.3)) if len(rej) else ([], [], [])
+    rej_eff = {cid: (float(rej_boost[n]), float(rej_penalty[n]))
+               for n, cid in enumerate(rej.creator_id)} if len(rej) else {}
     def rec(x, row, chosen):
         posts = int(x.posts) if chosen else 1
         amount = float(x.amount) if chosen else float(x.cost)
@@ -179,6 +191,8 @@ def plan_context(p, rej, dec, cfg):
                     hot=list(x.hot), doubt=float(x.doubt), concern=x.concern,
                     concern_meaning=CONCERN_MEANING.get(x.concern, ""),
                     views_per_rupee=float(x.views_per_rupee),
+                    trend_boost=float(getattr(x, "trend_boost", rej_eff.get(x.creator_id, (1, 0))[0])),
+                    trust_penalty=float(getattr(x, "trust_penalty", rej_eff.get(x.creator_id, (1, 0))[1])),
                     decision=dec.get(x.creator_id, {}).get("decision", ""),
                     decision_reason=dec.get(x.creator_id, {}).get("reason", ""),
                     why=bullets.get(x.creator_id, []) if chosen else [],
@@ -217,7 +231,9 @@ def facts(p, rej, c, dec, cfg, ctx=None):
             f"{r['high_per_post']:.0f}); uplift {r['uplift']:+.0%}; topic fit "
             f"{r['topic_fit']:.0%}; rising topics {', '.join(r['hot']) or 'none'}; "
             f"auditor doubt {r['doubt']:.2f} ({r['concern']}: {r['concern_meaning']}); "
-            f"value {r['views_per_rupee']:.2f} expected views per rupee. "
+            f"value {r['views_per_rupee']:.2f} expected views per rupee; "
+            f"Trend Scout planner boost +{(r.get('trend_boost', 1) - 1):.0%}; "
+            f"Campaign Auditor discount -{r.get('trust_penalty', 0):.0%} of expected views. "
             + ("Why evidence: " + "; ".join(r["why"]) + ". " if r["why"] else "")
             + (f"Agent disagreement decision: {r['decision']} — {r['decision_reason']} "
                if r["decision"] else "")
@@ -324,7 +340,7 @@ with st.sidebar:
     st.text_input("🚫 Avoid", key="f_avoid", help="Separate with commas.")
     st.number_input("💰 Budget (₹)", min_value=20_000, max_value=10_000_000, step=50_000, key="f_budget")
     risk = st.slider("🛡️ Caution", 0.0, 1.0, 0.3,
-                     help="Higher = planner penalises wide low-high ranges more (safer, lower expected views).")
+                     help="Higher = planner penalises wide low-high ranges AND auditor doubt more (safer, lower expected views).")
     make = st.button("✨ Make plan", type="primary", width="stretch")
     with st.expander("Or paste a plain-language brief"):
         st.text_area("Brief", key="brief",
@@ -499,8 +515,9 @@ with t2:
                      hide_index=True, width="stretch")
     else:
         st.info("No topic had enough recent posts to forecast.")
-    st.caption("Method: LightGBM on 8 weekly hashtag counts, trained only on windows ending before "
-               "the plan date. Chosen creators on a rising topic get a small planner boost.")
+    st.caption(f"Method: LightGBM on 8 weekly hashtag counts, trained only on windows ending before "
+               f"the plan date. Planner boost = {TREND_W:.2f} × forecast growth (capped at +100% "
+               f"growth), tuned on the tuning period only — see tuning_results.json.")
     st.subheader("🔮 Influencer Intel — predicted vs usual (chosen creators)")
     intel = pd.DataFrame({
         "Creator": [label(x) for x in p.itertuples()],
@@ -508,7 +525,8 @@ with t2:
         "Predicted/post": [views(x / n) for x, n in zip(p.expected, p.posts)],
         "Uplift": [f"{x:+.0%}" for x in p.uplift],
         "80% range/post": [f"{views(a / n)} – {views(b / n)}" for a, b, n in zip(p.low, p.high, p.posts)],
-        "Topic fit (recent posts)": [f"{x:.0%}" for x in p.topic_fit]})
+        "Topic fit (recent posts)": [f"{x:.0%}" for x in p.topic_fit],
+        "Trend boost": [f"+{x - 1:.0%}" for x in p.trend_boost]})
     st.dataframe(intel, hide_index=True, width="stretch")
     st.caption("Method: trained LightGBM quantile model (10th/50th/90th percentile of log views vs "
                "usual), range calibrated on held-out weeks. Prompting an LLM does not count as this model.")
@@ -518,13 +536,16 @@ with t2:
         "Doubt (0–1)": [f"{x:.2f}" for x in p.doubt], "Main concern": p.concern,
         "Spike ×usual": [f"{x:.1f}" for x in p["spike"]],
         "Gap ×normal": [f"{x:.1f}" for x in p["gap"]],
-        "Caption shift (0–1)": [f"{x:.2f}" for x in p["shift"]]})
+        "Caption shift (0–1)": [f"{x:.2f}" for x in p["shift"]],
+        "Auditor discount": [f"-{x:.0%}" for x in p.trust_penalty]})
     st.dataframe(aud, hide_index=True, width="stretch")
     for k, v in CONCERN_MEANING.items():
         if k != "none":
             st.caption(f"**{k}**: {v}.")
-    st.caption("Doubt is the creator's worst percentile rank across spike/gap/shift, so some creators "
-               "always score near 1 — read it with the raw evidence columns, not as a probability.")
+    st.caption(f"Doubt is the creator's worst percentile rank across spike/gap/shift, so some creators "
+               f"always score near 1 — read it with the raw evidence columns, not as a probability. "
+               f"Planner discount = {AUDIT_W:.2f} × (0.5 + Caution) × doubt², tuned on the tuning "
+               f"period only; stronger discounts hurt tuning earned views, so this is deliberately small.")
 
 with t3:
     if len(rej):
@@ -551,9 +572,14 @@ with t4:
     if dec:
         st.write("Trend Scout favoured these creators; Campaign Auditor doubted them. "
                  "The planner settled each clash like this:")
+        boost, penalty, _ = agent_effects(c, s.cfg["risk"])
+        eff = {cid: (float(boost[n]), float(penalty[n])) for n, cid in enumerate(c.creator_id)}
         for cid, d in dec.items():
             with st.container(border=True):
                 st.markdown(f"**{cid}**: {d.get('decision', '').upper()}")
+                if cid in eff:
+                    st.caption(f"Trend boost +{eff[cid][0] - 1:.0%} vs auditor discount "
+                               f"-{eff[cid][1]:.0%} before this decision")
                 st.write(d.get("reason", ""))
     else:
         st.info("No direct clash this time (no creator was both on a rising topic and doubt > 0.80). "
@@ -569,35 +595,83 @@ with t4:
 
 with t5:
     st.write("Re-run the planner with one agent removed, same brief and budget. "
-             "This shows what each agent actually contributes.")
+             "Ablated runs use NO LLM settle decisions, so the comparison isolates "
+             "each agent. The full row here is also before LLM settle, for fairness; "
+             "the live Plan tab may differ after disagreements are settled.")
     ablation_key = cfg_key(s.cfg)
     if st.button("Run ablation", width="stretch"):
         posts, creators, date, (mod, wid) = setup()
+        tr, doubt = agent_outputs()
         base_range = (float(np.median(np.log((c.low + 1) / (c.usual + 1)))),
                       float(np.median(np.log((c.high + 1) / (c.usual + 1)))))
-        rows = [{"Plan": "Full (all agents)", "Spend": inr(p.amount.sum()), "Creators": len(p),
-                 "Posts": int(p.posts.sum()), "Expected views": views(p.expected.sum())}]
+        try:
+            tuning = json.load(open("tuning_results.json"))["ablations"]
+        except Exception:
+            tuning = {}
+        def sig(pp):
+            return tuple(sorted(zip(pp.creator_id, pp.posts.astype(int)))) if pp is not None else ()
+        def verdict(agent, pp, full_pp):
+            """Honest verdict: this brief's diff + tuning-period earned views."""
+            if pp is None:
+                return "No plan without this agent"
+            changed = sig(pp) != sig(full_pp)
+            full_t = tuning.get("full (chosen weights)", {}).get("total")
+            var_t = tuning.get(agent, {}).get("total")
+            if not changed:
+                base = "Did not change this brief's plan"
+            else:
+                base = "Changed this brief's plan"
+            if full_t and var_t:
+                diff = (full_t - var_t) / var_t
+                if diff > 0.005:
+                    return f"{base}; helped in tuning backtest ({diff:+.1%} earned views vs without it)"
+                if diff < -0.005:
+                    return (f"{base}; did NOT help tuning earned views ({diff:+.1%} vs without it) "
+                            "— kept for the reasons in the report, not hidden")
+                return f"{base}; neutral in tuning backtest ({diff:+.1%} earned views)"
+            return base + "; no tuning evidence loaded"
+        full_pp = plan(c, s.cfg["budget"], s.cfg["risk"], {})
+        def row(name, pp, agent=None):
+            if pp is None:
+                return {"Plan": name, "Spend": "—", "Creators": 0, "Posts": 0,
+                        "Expected views": "no plan", "In / out vs full": "—",
+                        "Verdict": verdict(agent, pp, full_pp) if agent else "—"}
+            in_ids = [x[:12] + "…" for x in pp.creator_id if x not in set(full_pp.creator_id)]
+            out_ids = [x[:12] + "…" for x in full_pp.creator_id if x not in set(pp.creator_id)]
+            post_changes = [f"{cid[:12]}… {int(full_pp.set_index('creator_id').posts[cid])}→{int(pp.set_index('creator_id').posts[cid])} posts"
+                            for cid in pp.creator_id if cid in set(full_pp.creator_id)
+                            and int(pp.set_index('creator_id').posts[cid]) != int(full_pp.set_index('creator_id').posts[cid])]
+            parts = []
+            if in_ids: parts.append(f"in: {', '.join(in_ids)}")
+            if out_ids: parts.append(f"out: {', '.join(out_ids)}")
+            if post_changes: parts.append("; ".join(post_changes))
+            diff = " · ".join(parts) or "identical plan"
+            return {"Plan": name, "Spend": inr(pp.amount.sum()), "Creators": len(pp),
+                    "Posts": int(pp.posts.sum()), "Expected views": views(pp.expected.sum()),
+                    "In / out vs full": diff,
+                    "Verdict": verdict(agent, pp, full_pp) if agent else "Baseline for comparison"}
+        rows = [row("Full (all agents, before LLM settle)", full_pp)]
         with st.spinner("Re-planning without each agent…"):
-            for name, kw in [("Without Trend Scout", dict(use_trend=False)),
-                             ("Without Campaign Auditor", dict(use_audit=False)),
-                             ("Without Influencer Intel (usual views only)",
-                              dict(use_intel=False, base=base_range))]:
-                tr, doubt = agent_outputs()
+            for name, agent, kw in [
+                    ("Without Trend Scout", "without Trend Scout (trend_w=0)",
+                     dict(use_trend=False)),
+                    ("Without Campaign Auditor", "without Campaign Auditor (audit_w=0)",
+                     dict(use_audit=False)),
+                    ("Without Influencer Intel (usual views only)",
+                     "without Influencer Intel (usual views)",
+                     dict(use_intel=False, base=base_range))]:
                 cc = candidates(posts, creators, date, s.cfg["keywords"], s.cfg["avoid"],
-                                mod, wid, hot_topics=list(tr.index), doubt_df=doubt, **kw)
+                                mod, wid, hot_topics=tr, doubt_df=doubt, **kw)
                 cc = cc[~cc.creator_id.isin(s.cfg["exclude"])] if len(cc) else cc
-                pp = plan(cc, s.cfg["budget"], s.cfg["risk"]) if len(cc) else None
-                rows.append({"Plan": name,
-                             "Spend": inr(pp.amount.sum()) if pp is not None else "—",
-                             "Creators": len(pp) if pp is not None else 0,
-                             "Posts": int(pp.posts.sum()) if pp is not None else 0,
-                             "Expected views": views(pp.expected.sum()) if pp is not None else "no plan"})
+                pp = plan(cc, s.cfg["budget"], s.cfg["risk"], {}) if len(cc) else None
+                rows.append(row(name, pp, agent))
         s.ablation = (ablation_key, pd.DataFrame(rows))
     if s.get("ablation", (None,))[0] == ablation_key:
         st.dataframe(s.ablation[1], hide_index=True, width="stretch")
-        st.caption("Expected views use each variant's own predictions, so compare creator "
-                   "choices and spend too — the backtest (backtest.py) scores variants on "
-                   "what posts actually earned.")
+        st.caption("Expected views use each variant's own predictions (the no-Intel row "
+                   "expects usual views, so its expected total is not comparable). Verdicts "
+                   "use tuning-period earned views from tune_weights.py — plan dates in the "
+                   "tuning window only, never the final test. Full grid in tuning_results.json.")
 
 with t6:
     if not s.chat:

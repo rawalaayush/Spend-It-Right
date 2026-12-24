@@ -8,6 +8,13 @@ PRICES = [(10_000, 5_000), (50_000, 12_000), (250_000, 40_000), (1_000_000, 120_
 RATE_CARD = sorted({p for _, p in PRICES})
 price = lambda followers: next(p for limit, p in PRICES if followers < limit)
 
+# Agent-influence weights, tuned on the TUNING period only (see
+# tune_weights.py / tuning_results.json; never the final test window).
+# Trend: value boost = TREND_W x forecast growth (capped at +100% growth).
+# Auditor: expected views discounted by AUDIT_W x (0.5 + caution) x doubt^2.
+TREND_W = 0.45
+AUDIT_W = 0.10
+
 
 def _has(text, words):
     return any(re.search(rf"\b{re.escape(w.strip().lower())}\b", text) for w in words if w.strip())
@@ -32,8 +39,15 @@ def _eligible(posts, creators, date, doubt=None):
 def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=True, use_audit=True, use_intel=True, base=(0, 0), hot_topics=None, doubt_df=None):
     # hot_topics/doubt_df: optional precomputed trends()/audit() results.
     # Callers that alter posts (backtest) must NOT pass them.
-    hot = set(hot_topics) if (use_trend and hot_topics is not None) else \
-        set(trends(posts, date).index) if use_trend else set()
+    # hot_topics may be a trends() Series (tag -> forecast log growth), a
+    # dict, or a plain list of tags (growth then unknown -> signal 0).
+    if use_trend and hot_topics is None:
+        hot_topics = trends(posts, date)
+    growth = {}
+    if use_trend and hot_topics is not None:
+        growth = hot_topics.to_dict() if hasattr(hot_topics, "to_dict") else \
+            dict(hot_topics) if isinstance(hot_topics, dict) else {t: 0.0 for t in hot_topics}
+    hot = set(growth)
     meta = creators.set_index("creator_id")
     rows = []
     for cid, g, seen, recent, followers, doubt in _eligible(posts, creators, date, doubt_df):
@@ -41,8 +55,13 @@ def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=
         if not fits(" ".join(tail), keywords, avoid):
             continue
         tags = set(" ".join(recent.caption).lower().split())
+        hot_tags = sorted(hot & tags)
+        # Strongest rising topic this creator actually posted about recently.
+        best_growth = max((float(growth[t]) for t in hot_tags), default=0.0)
         row = dict(history_features(seen, date), creator_id=cid, followers=followers[cid],
-                   hot=sorted(hot & tags), concern=doubt.why[cid],
+                   hot=hot_tags, trend_growth=best_growth,
+                   trend_signal=float(np.clip(np.expm1(best_growth), 0, 1)) if hot_tags else 0.0,
+                   concern=doubt.why[cid],
                    spike=float(doubt["spike"][cid]), gap=float(doubt["gap"][cid]),
                    shift=float(doubt["shift"][cid]),
                    topic_fit=float(np.mean([_has(t.lower(), keywords) for t in tail])) if len(tail) else 0.0)
@@ -117,29 +136,76 @@ def constraint_check(p, budget):
     ]
 
 
-def plan(c, budget, risk=0.3, decisions={}):
-    """Integer program: pick (creator, 1-3 posts) to maximise risk-adjusted views."""
+def agent_effects(c, risk=0.3, decisions=None, trend_w=TREND_W, audit_w=AUDIT_W,
+                  legacy=False):
+    """Per-creator (trend_boost, trust_penalty, settle_multiplier) arrays.
+
+    New value function (continuous, interpretable):
+      trend_boost   = 1 + trend_w * min(forecast growth, +100%)
+      trust_penalty = audit_w * (0.5 + caution) * doubt^2   (fraction of
+                      expected views discounted; doubt is a percentile
+                      rank, so doubt^2 concentrates the penalty on the
+                      worst histories instead of taxing everyone equally)
+      settle        = LLM disagreement decision: keep 1, reduce 0.6, drop 0
+    legacy=True reproduces the old flat 5% hot boost + doubt>0.95 cliff,
+    only so tune_weights.py can compare against it on tuning data."""
+    decisions = decisions or {}
+    doubt = c.doubt.values.astype(float)
+    settle = np.array([{"drop": 0.0, "reduce": 0.6}.get(
+        decisions.get(x, {}).get("decision"), 1.0) for x in c.creator_id])
+    if legacy:
+        boost = 1 + 0.05 * c.hot.map(bool).values.astype(float)
+        penalty = 0.7 * (doubt > 0.95)
+        # Old code let the settle decision REPLACE the trust factor.
+        trust = np.where(np.isin(c.creator_id.values, list(decisions)),
+                         settle, 1 - penalty)
+        return boost, 1 - trust, np.ones(len(c))
+    signal = c.trend_signal.values.astype(float) if "trend_signal" in c else \
+        c.hot.map(bool).values.astype(float) * 0.3
+    boost = 1 + trend_w * signal
+    penalty = np.clip(audit_w * (0.5 + risk) * doubt ** 2, 0, 0.85)
+    return boost, penalty, settle
+
+
+def plan(c, budget, risk=0.3, decisions={}, trend_w=TREND_W, audit_w=AUDIT_W,
+         legacy=False):
+    """Integer program: pick (creator, 1-3 posts) to maximise
+    trend-boosted, auditor-discounted, range-penalised expected views."""
     opts = [(i, k) for i in c.index for k in (1, 2, 3) if k * c.cost[i] <= 0.35 * budget]
     if not opts:
         return None
     i = np.array([o[0] for o in opts]); k = np.array([o[1] for o in opts])
-    boost = 1 + 0.05 * c.hot.map(bool).loc[i].values          # tune these two weights
-    trust = 1 - 0.7 * (c.doubt.loc[i].values > 0.95)
-    llm = np.array([{'drop': 0, 'reduce': .6}.get(decisions.get(x, {}).get('decision'), 1) for x in c.creator_id.loc[i]])
-    trust = np.where(np.isin(c.creator_id.loc[i], list(decisions)), llm, trust)
-    value = k * (c.expected.loc[i].values * boost - risk * (c.high - c.low).loc[i].values / 2) * trust
+    pos = {idx: n for n, idx in enumerate(c.index)}
+    rows = np.array([pos[x] for x in i])
+    boost, penalty, settle = agent_effects(c, risk, decisions, trend_w, audit_w, legacy)
+    expected = c.expected.values[rows]
+    # Auditor penalty discounts expected views only (not the range penalty),
+    # so a doubtful creator with a negative core value is never rewarded.
+    if legacy:  # exact old formula, for tuning comparison only
+        value = k * (expected * boost[rows]
+                     - risk * (c.high.values[rows] - c.low.values[rows]) / 2) \
+            * (1 - penalty[rows])
+    else:
+        core = expected * boost[rows] * (1 - penalty[rows]) \
+            - risk * (c.high.values[rows] - c.low.values[rows]) / 2
+        value = k * core * settle[rows]
     cost = k * c.cost.loc[i].values
     one = np.array([(i == j).astype(float) for j in c.index])
     mega = (c.followers.loc[i].values >= 1_000_000).astype(float)
     cons = [LinearConstraint(cost[None, :], 0, budget), LinearConstraint(one, 0, 1),
             LinearConstraint(np.ones((1, len(opts))), 4, np.inf), LinearConstraint(mega[None, :], 0, 2)]
-    res = milp(-value, constraints=cons, integrality=np.ones(len(opts)), bounds=Bounds(0, (trust > 0).astype(float)),
+    res = milp(-value, constraints=cons, integrality=np.ones(len(opts)),
+               bounds=Bounds(0, ((settle[rows] > 0) & (penalty[rows] < 1)).astype(float)),
                options={"time_limit": 30})
     if res.x is None:
         return None
     chosen = res.x > 0.5
     out = c.loc[i[chosen]].copy()
     out["posts"] = k[chosen]; out["amount"] = cost[chosen]
+    chosen_rows = rows[chosen]
+    out["trend_boost"] = boost[chosen_rows]
+    out["trust_penalty"] = penalty[chosen_rows]
+    out["settle_multiplier"] = settle[chosen_rows]
     for col in ("low", "expected", "high"):
         out[col] *= out.posts
     return out

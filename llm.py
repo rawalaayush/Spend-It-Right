@@ -171,9 +171,12 @@ def settle(conflicts):
     for c in conflicts:
         d = out.get(c["creator_id"])
         if not d or d.get("decision") not in ("keep", "reduce", "drop"):
+            boost = c.get("trend_boost_pct"); pen = c.get("trust_penalty_pct")
+            extra = (f" Trend boost +{boost:.0f}% vs auditor discount -{pen:.0f}%."
+                     if boost is not None and pen is not None else "")
             out[c["creator_id"]] = {"decision": "reduce", "reason":
                 f"Rule: on a rising topic ({', '.join(c.get('hot') or []) or 'trend'}) but auditor doubt "
-                f"{c.get('doubt', 0):.2f} ({c.get('concern')}), so weighted down, not dropped."}
+                f"{c.get('doubt', 0):.2f} ({c.get('concern')}), so weighted down, not dropped." + extra}
     _settle_cache[key] = copy.deepcopy(out)
     return out
 
@@ -335,14 +338,21 @@ def _evidence_sentences(r, kind, context):
     fit = f"Topic fit is {r.get('topic_fit', 0):.0%} of recent posts matching the brief"
     fit += f", and Trend Scout flags rising topic(s) {hot}." if hot else \
         ", and Trend Scout flags no rising topic for this creator."
+    if r.get("trend_boost", 1) > 1.01:
+        fit += (f" That forecast added +{(r['trend_boost'] - 1):.0%} to this creator's "
+                f"planner value.")
     bits.append(fit)
     doubt = (f"Campaign Auditor doubt is {r.get('doubt', 0):.2f} "
              f"({r.get('concern', 'none')}"
-             + (f": {r['concern_meaning']}" if r.get("concern_meaning") else "") + ").")
+             + (f": {r['concern_meaning']}" if r.get("concern_meaning") else "") + ")"
+             + (f", so expected views were discounted by {r['trust_penalty']:.0%} "
+                f"at this Caution level." if r.get("trust_penalty", 0) >= 0.01 else "."))
     bits.append(doubt)
     for b in r.get("why", []):
         if hot and b.startswith("On rising topic"):
             continue  # already covered in the topic-fit sentence above
+        if b.startswith("Campaign Auditor discounted"):
+            continue  # already covered in the doubt sentence above
         bits.append(b if b.endswith(".") else b + ".")
     if r.get("decision"):
         bits.append(f"When the agents disagreed, the planner decided to {r['decision']} "

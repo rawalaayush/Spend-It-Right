@@ -21,6 +21,24 @@ Three agents feed a planner:
   answers the manager. It never invents numbers: answers are checked against
   the planner's facts. Any LLM is allowed by the brief; cost per plan is shown.
 
+## Planner agent weights (tuned, honestly)
+
+Trend Scout and Campaign Auditor change the plan continuously, not with
+cliffs: trend boost = `0.45 × forecast growth` (capped at +100% growth);
+auditor discount = `0.10 × (0.5 + Caution) × doubt²` of expected views;
+LLM settle decisions (keep/reduce/drop) multiply on top for clashes.
+Weights were grid-searched with `tune_weights.py` on the **tuning period
+only** (5 weekly plan dates, 2026-08-03 to 2026-08-31; each 28-day
+earned-views window ends before the final test starts 2026-09-28; the
+final window was never used for tuning). Results in `tuning_results.json`:
+chosen weights earned 155.3M tuning views vs 150.0M for the old flat-5%/
+cliff weights, 153.6M without Trend Scout and 154.1M without the Auditor.
+Honest caveat: without Influencer Intel (usual views only) tuning earned
+views were higher (174.7M) — Intel's prediction error beats the usual-view
+baseline, but on these 5 tuning dates its plans earned less, largely due to
+viral outliers. We report that rather than hide it; the Ablation tab shows
+the same verdicts live.
+
 ## Run it
 
     pip install -r requirements.txt

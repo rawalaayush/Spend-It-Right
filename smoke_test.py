@@ -10,7 +10,7 @@ for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY"):
 import pandas as pd
 import llm
 from core import load, train_intel
-from planner import candidates, plan, funnel, constraint_check
+from planner import candidates, plan, funnel, constraint_check, agent_effects, TREND_W, AUDIT_W
 
 
 def check_plan(p, budget, name):
@@ -207,6 +207,22 @@ def main():
     print(f"Agent clashes settled: {len(dec)}")
     check_plan(plan(c, 1_000_000, 0.3, dec), 1_000_000, "Default plan (₹10,00,000)")
     check_plan(plan(c, 600_000, 0.3, dec), 600_000, "Budget-cut plan (₹6,00,000)")
+
+    # Agent influence: continuous boost/penalty, ablations must differ.
+    assert "trend_signal" in c and c.trend_signal.max() > 0
+    boost, penalty, _ = agent_effects(c, 0.3)
+    assert boost.max() > 1.05 and 0 < penalty.max() < 0.2, (boost.max(), penalty.max())
+    sig = lambda pp: tuple(sorted(zip(pp.creator_id, pp.posts.astype(int))))
+    full = plan(c, 1_000_000, 0.3, {})
+    no_trend = plan(c, 1_000_000, 0.3, {}, trend_w=0)
+    no_audit = plan(c, 1_000_000, 0.3, {}, audit_w=0)
+    for name, pp in [("full", full), ("no-trend", no_trend), ("no-audit", no_audit)]:
+        check_plan(pp, 1_000_000, f"Ablation {name}")
+    assert sig(full) != sig(no_trend), "Trend Scout must change the default plan"
+    assert sig(full) != sig(no_audit), "Campaign Auditor must change the default plan"
+    print(f"Weights trend_w={TREND_W} audit_w={AUDIT_W}; max trend boost "
+          f"+{boost.max() - 1:.0%}, max auditor discount -{penalty.max():.0%}; "
+          "ablations differ from full ✓")
 
     counts, nearest = funnel(posts, creators, date, ["gaming", "technology reviews"],
                              ["violent", "adult"], 600_000)

@@ -1,0 +1,145 @@
+{
+  "method": "Weekly plan dates in tuning window; 28d earned window ends before final-test start; model retrained per date on data available then; LLM settle excluded.",
+  "tuning_window": [
+    "2026-08-03",
+    "2026-09-28"
+  ],
+  "plan_dates": [
+    "2026-08-03",
+    "2026-08-10",
+    "2026-08-17",
+    "2026-08-24",
+    "2026-08-31"
+  ],
+  "brief": {
+    "keywords": [
+      "skincare",
+      "beauty"
+    ],
+    "avoid": [
+      "cure"
+    ],
+    "budget": 1000000,
+    "caution": 0.3
+  },
+  "chosen_weights": {
+    "trend_w": 0.45,
+    "audit_w": 0.1
+  },
+  "legacy_total": 149989770,
+  "legacy_per_date": [
+    69779857,
+    20023745,
+    37400447,
+    16160674,
+    6625047
+  ],
+  "grid_totals": {
+    "trend=0.0,audit=0.0": 152456565,
+    "trend=0.0,audit=0.05": 152456565,
+    "trend=0.0,audit=0.1": 153584045,
+    "trend=0.0,audit=0.15": 155938815,
+    "trend=0.0,audit=0.2": 155938815,
+    "trend=0.0,audit=0.25": 148601764,
+    "trend=0.0,audit=0.3": 127616058,
+    "trend=0.0,audit=0.45": 127648983,
+    "trend=0.1,audit=0.0": 155075890,
+    "trend=0.1,audit=0.05": 155075890,
+    "trend=0.1,audit=0.1": 156203370,
+    "trend=0.1,audit=0.15": 155938815,
+    "trend=0.1,audit=0.2": 154991577,
+    "trend=0.1,audit=0.25": 148601764,
+    "trend=0.1,audit=0.3": 127616058,
+    "trend=0.1,audit=0.45": 127648983,
+    "trend=0.2,audit=0.0": 155075890,
+    "trend=0.2,audit=0.05": 155075890,
+    "trend=0.2,audit=0.1": 156203370,
+    "trend=0.2,audit=0.15": 151331610,
+    "trend=0.2,audit=0.2": 151331610,
+    "trend=0.2,audit=0.25": 148997978,
+    "trend=0.2,audit=0.3": 128012272,
+    "trend=0.2,audit=0.45": 128045197,
+    "trend=0.3,audit=0.0": 155059900,
+    "trend=0.3,audit=0.05": 155075890,
+    "trend=0.3,audit=0.1": 155256132,
+    "trend=0.3,audit=0.15": 151331610,
+    "trend=0.3,audit=0.2": 151331610,
+    "trend=0.3,audit=0.25": 151389087,
+    "trend=0.3,audit=0.3": 128416741,
+    "trend=0.3,audit=0.45": 128045197,
+    "trend=0.45,audit=0.0": 154112662,
+    "trend=0.45,audit=0.05": 154112662,
+    "trend=0.45,audit=0.1": 155256132,
+    "trend=0.45,audit=0.15": 151331610,
+    "trend=0.45,audit=0.2": 151331610,
+    "trend=0.45,audit=0.25": 151793556,
+    "trend=0.45,audit=0.3": 130807850,
+    "trend=0.45,audit=0.45": 127982929,
+    "trend=0.6,audit=0.0": 154356198,
+    "trend=0.6,audit=0.05": 154112662,
+    "trend=0.6,audit=0.1": 155240142,
+    "trend=0.6,audit=0.15": 151736079,
+    "trend=0.6,audit=0.2": 151736079,
+    "trend=0.6,audit=0.25": 151793556,
+    "trend=0.6,audit=0.3": 130807850,
+    "trend=0.6,audit=0.45": 127982929
+  },
+  "best_grid_cell": {
+    "trend_w": 0.1,
+    "audit_w": 0.1,
+    "total": 156203370
+  },
+  "ablations": {
+    "full (chosen weights)": {
+      "total": 155256132,
+      "per_date": [
+        74682781,
+        19243713,
+        37400447,
+        16160674,
+        7768517
+      ]
+    },
+    "without Trend Scout (trend_w=0)": {
+      "total": 153584045,
+      "per_date": [
+        74682781,
+        19243713,
+        37400447,
+        17107912,
+        5149192
+      ]
+    },
+    "without Campaign Auditor (audit_w=0)": {
+      "total": 154112662,
+      "per_date": [
+        74682781,
+        19243713,
+        37400447,
+        16160674,
+        6625047
+      ]
+    },
+    "without either agent": {
+      "total": 152456565,
+      "per_date": [
+        74682781,
+        19243713,
+        37400447,
+        17107912,
+        4021712
+      ]
+    },
+    "without Influencer Intel (usual views)": {
+      "total": 174703347,
+      "per_date": [
+        76060617,
+        25270238,
+        41395696,
+        24573772,
+        7403024
+      ]
+    }
+  },
+  "seconds": 34.9
+}
