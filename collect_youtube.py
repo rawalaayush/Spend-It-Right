@@ -1,6 +1,6 @@
 """Collect public YouTube data into data/posts.csv and data/creators.csv.
 Safe to run again: channels already saved are skipped."""
-import os, json, datetime as dt, requests, pandas as pd
+import os, sys, json, datetime as dt, requests, pandas as pd
 
 QUERIES = ["sunscreen review", "skincare routine india", "skincare for beginners", "beauty tips hindi",
     "makeup tutorial india", "college skincare", "affordable beauty haul", "outdoor vlog india",
@@ -54,6 +54,31 @@ def videos(playlist):
                                 caption=v["snippet"]["title"], views=int(v["statistics"]["viewCount"])))
     return out
 
+
+def backfill_names():
+    """Add name/handle to creators already saved (they were skipped on re-runs)."""
+    for path in ("data/creators.csv", "data/real/creators.csv"):
+        if not os.path.exists(path):
+            continue
+        df = pd.read_csv(path)
+        for col in ("name", "handle"):
+            if col not in df.columns:
+                df[col] = ""
+        todo = df[df.name.fillna("") == ""].creator_id.tolist()
+        info = {}
+        for i in range(0, len(todo), 50):
+            for ch in api("channels", part="snippet", id=",".join(todo[i:i + 50]),
+                          maxResults=50)["items"]:
+                info[ch["id"]] = (ch["snippet"]["title"], ch["snippet"].get("customUrl", ""))
+        for cid, (name, handle) in info.items():
+            df.loc[df.creator_id == cid, ["name", "handle"]] = [name, handle]
+        df.to_csv(path, index=False)
+        print(f"{path}: names for {df.name.fillna('').ne('').sum()}/{len(df)} creators")
+
+if "--backfill-names" in sys.argv:
+    backfill_names()
+    sys.exit(0)
+
 os.makedirs("data/real", exist_ok=True)
 path = "data/real/creators.csv"
 have = set(pd.read_csv(path).creator_id) if os.path.exists(path) else set()
@@ -78,6 +103,7 @@ for i in range(0, len(todo), 50):
                 continue
             save(rows, "posts")
             save([dict(creator_id=ch["id"], followers=int(s["subscriberCount"]),
+                       name=ch["snippet"]["title"], handle=ch["snippet"].get("customUrl", ""),
                        collected=dt.date.today().isoformat())], "creators")
             have.add(ch["id"])
             print(f"{len(have)} creators saved")

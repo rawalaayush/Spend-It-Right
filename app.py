@@ -1,20 +1,21 @@
-import os, time, pandas as pd, streamlit as st
+import os, time, numpy as np, pandas as pd, streamlit as st
 import altair as alt
 import llm
+from agents import trends, CONCERN_MEANING
 from core import load, train_intel
-from planner import candidates, plan
+from planner import candidates, plan, funnel, constraint_check
+
+# Streamlit Secrets -> environment, so llm.py can find the key (never hard-code keys)
+for _k in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY",
+           "GEMINI_MODEL", "GROQ_MODEL", "ANTHROPIC_MODEL", "LLM_MODEL"):
+    try:
+        if _k in st.secrets and not os.getenv(_k):
+            os.environ[_k] = str(st.secrets[_k])
+    except Exception:
+        pass
 
 st.set_page_config(page_title="Spend It Right", page_icon="🎯", layout="wide")
 st.markdown("""<style>
-.stApp{background-image:
- radial-gradient(rgba(139,92,246,.22) 1px,transparent 1.5px),
- radial-gradient(circle at 90% 5%,rgba(139,92,246,.30),transparent 38%),
- radial-gradient(circle at 25% 95%,rgba(34,211,238,.22),transparent 42%),
- radial-gradient(circle at 70% 60%,rgba(236,72,153,.13),transparent 35%);
- background-size:26px 26px,100% 100%,100% 100%,100% 100%;background-attachment:fixed}
-[data-testid="stHeader"]{background:transparent}
-[data-testid="stSidebar"]{background-image:linear-gradient(180deg,rgba(139,92,246,.20),rgba(34,211,238,.08))}
-.team{display:inline-block;margin-top:14px;padding:4px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.5);font-weight:700}
 .stApp{background-image:
  radial-gradient(circle at 12% 8%,rgba(139,92,246,.30),transparent 38%),
  radial-gradient(circle at 92% 18%,rgba(34,211,238,.24),transparent 36%),
@@ -28,11 +29,38 @@ st.markdown("""<style>
 .hero{box-shadow:0 14px 40px rgba(91,46,201,.35)}
 .hero{padding:28px 32px;border-radius:18px;background:linear-gradient(120deg,#1b1145,#5b2ec9 60%,#0e7490);color:#fff;margin-bottom:18px}
 .hero h1{margin:0;padding:0;font-size:2.4rem;color:#fff}.hero p{margin:6px 0 0;opacity:.85}
+.team{display:inline-block;margin-top:14px;padding:4px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.5);font-weight:700}
 [data-testid="stMetric"]{border:1px solid rgba(139,92,246,.4);border-radius:14px;padding:14px 18px;background:rgba(139,92,246,.08)}
 </style><div class="hero"><h1>🎯 Spend It Right</h1><p>Back creators with evidence, not follower counts.</p><span class="team">⚡ Team PunkkX</span></div>""",
             unsafe_allow_html=True)
 if os.path.exists("data/SYNTHETIC"):
     st.error("Demo data: creators and results are made up.")
+
+
+def inr(x):
+    """Indian-format rupees: 1000000 -> ₹10,00,000."""
+    x = int(round(x)); s = str(abs(x))
+    if len(s) > 3:
+        head, tail = s[:-3], s[-3:]
+        parts = []
+        while len(head) > 2:
+            parts.insert(0, head[-2:]); head = head[:-2]
+        s = ",".join(([head] if head else []) + parts + [tail])
+    return ("-₹" if x < 0 else "₹") + s
+
+
+def views(x):
+    if x >= 1e7:
+        return f"{x / 1e7:.2f} Cr"
+    if x >= 1e5:
+        return f"{x / 1e5:.1f}L"
+    return f"{x:,.0f}"
+
+
+def label(x):
+    name = getattr(x, "creator_name", "") or getattr(x, "handle", "")
+    return str(name) if name else x.creator_id[:12] + "…"
+
 
 @st.cache_resource
 def setup():
@@ -40,10 +68,18 @@ def setup():
     date = posts.date.max() + pd.Timedelta(days=1)
     return posts, creators, date, train_intel(posts, date - pd.Timedelta(days=7))
 
+
 @st.cache_data(show_spinner="Asking the agents")
 def get_candidates(keywords, avoid):
     posts, creators, date, (m, w) = setup()
     return candidates(posts, creators, date, list(keywords), list(avoid), m, w)
+
+
+@st.cache_data(show_spinner="Trend Scout is forecasting")
+def get_trends():
+    posts, creators, date, _ = setup()
+    return trends(posts, date)
+
 
 def run(cfg):
     start = time.time()
@@ -52,43 +88,54 @@ def run(cfg):
         c = c[~c.creator_id.isin(cfg["exclude"])]
     if not len(c):
         return None
-    clash = c[c.hot.map(bool) & (c.doubt > .9)].nlargest(10, "expected")
+    clash = c[c.hot.map(bool) & (c.doubt > .8)].nlargest(10, "expected")
     dec = llm.settle(clash[["creator_id", "hot", "concern", "doubt"]].to_dict("records"))
     p = plan(c, cfg["budget"], cfg["risk"], dec)
-    return None if p is None else (p, c.drop(p.index).nlargest(8, "expected"), c, dec, time.time() - start)
+    if p is None:
+        return None
+    rej = c.drop(p.index).nlargest(8, "expected")
+    return p, rej, c, dec, time.time() - start
+
 
 def facts(p, rej, c, dec, cfg):
-    line = lambda x, s: (f"{x.creator_id}: {s}; followers {x.followers}; price per post {x.cost}; "
-        f"expected per post/plan views {x.expected:.0f} (low {x.low:.0f}, high {x.high:.0f}); "
-        f"rising topics {x.hot or 'none'}; auditor doubt {x.doubt:.2f} ({x.concern}). "
-        + dec.get(x.creator_id, {}).get("reason", ""))
-    return "\n".join([f"Budget {cfg['budget']}; spent {p.amount.sum()}."]
+    line = lambda x, s: (f"{x.creator_id} ({label(x)}): {s}; followers {x.followers}; price per post {x.cost}; "
+        f"usual views {x.usual:.0f}; expected views {x.expected:.0f} (80% range {x.low:.0f} to {x.high:.0f}); "
+        f"rising topics {x.hot or 'none'}; auditor doubt {x.doubt:.2f} ({x.concern}: "
+        f"{CONCERN_MEANING.get(x.concern, '')}). " + dec.get(x.creator_id, {}).get("reason", ""))
+    return "\n".join([f"Budget {cfg['budget']}; spent {p.amount.sum()}; goal {cfg.get('goal','')}; "
+                      f"audience {cfg.get('audience','')}."]
         + [line(x, f"CHOSEN, {x.posts} posts, amount {x.amount}") for x in p.itertuples()]
         + [line(x, "NOT CHOSEN: lower risk-adjusted value or a limit") for x in rej.itertuples()])
 
+
 s = st.session_state
-s.setdefault("cfg", dict(goal="Reach first-time buyers", keywords=["skincare", "beauty"],
-                         avoid=["cure"], budget=1_000_000, exclude=[], risk=0.3))
+s.setdefault("cfg", dict(goal="Reach first-time buyers", audience="Ages 18-30, skincare/beauty",
+                         keywords=["skincare", "beauty"], avoid=["cure"],
+                         budget=1_000_000, exclude=[], risk=0.3))
 s.setdefault("chat", [])
+
+
 def sync():
-    """Show the current settings in the sidebar boxes."""
     s.f_topics, s.f_avoid = ", ".join(s.cfg["keywords"]), ", ".join(s.cfg["avoid"])
     s.f_budget = int(s.cfg["budget"])
+
 
 def split(text):
     return [w.strip() for w in text.split(",") if w.strip()]
 
+
 def from_brief():
     s.cfg = llm.read_brief(s.brief, s.cfg)
     sync()
+    s.go = True
+
 
 if "f_topics" not in s:
     sync()
 
-# Chat is read first, so a change made there also shows in the boxes
-msg = st.chat_input("Ask a question or change the plan")
+msg = st.chat_input("Ask a question or change the plan — e.g. Why not <creator_id>? / Cut the budget to ₹6,00,000")
+before = dict(s.cfg)
 if msg:
-    before = dict(s.cfg)
     words = ["cut", "budget", "change", "remove", "drop", "exclude", "avoid", "topic"]
     if any(w in msg.lower() for w in words) and "?" not in msg:
         s.cfg = llm.read_brief(msg, s.cfg)
@@ -100,11 +147,15 @@ with st.sidebar:
     st.text_input("🎯 Topics", key="f_topics", help="Separate with commas.")
     st.text_input("🚫 Avoid", key="f_avoid", help="Separate with commas.")
     st.number_input("💰 Budget (₹)", min_value=20_000, max_value=10_000_000, step=50_000, key="f_budget")
-    risk = st.slider("🛡️ Caution", 0.0, 1.0, 0.3, help="Higher values prefer creators with narrower view ranges.")
+    risk = st.slider("🛡️ Caution", 0.0, 1.0, 0.3,
+                     help="Higher = planner penalises wide low-high ranges more (safer, lower expected views).")
     make = st.button("✨ Make plan", type="primary", width="stretch")
     with st.expander("Or paste a plain-language brief"):
-        st.text_area("Brief", key="brief", placeholder="Sunscreen. Topics: skincare, beauty. Avoid: cure. Budget ₹10,00,000")
+        st.text_area("Brief", key="brief",
+                     placeholder="Sunscreen for daily use. Goal: reach first-time buyers. "
+                                 "Audience: ages 18-30. Topics: skincare, beauty. Avoid: cure. Budget ₹10,00,000")
         st.button("Fill the boxes", on_click=from_brief, width="stretch")
+    st.caption(llm.status()["label"])
 s.cfg["risk"] = risk
 if make:
     if split(s.f_topics):
@@ -115,60 +166,228 @@ if make:
 
 if not s.get("go"):
     a, b, d = st.columns(3)
-    for col, title, text in [(a, "📈 Trend Scout", "Forecasts which topics will grow."),
-                             (b, "🔮 Influencer Intel", "Predicts views with a low-high range."),
-                             (d, "🛡️ Campaign Auditor", "Flags unusual creator histories.")]:
+    for col, title, text in [(a, "📈 Trend Scout", "Forecasts which topics will grow over the next 4 weeks (time-series model on hashtag counts)."),
+                             (b, "🔮 Influencer Intel", "Predicts each creator's next-post views vs their usual, with an 80% low-high range (trained LightGBM quantile model)."),
+                             (d, "🛡️ Campaign Auditor", "Flags unusual creator histories: spikes, posting gaps, topic shifts.")]:
         with col.container(border=True):
             st.subheader(title); st.write(text)
-    st.info("Write your brief in the sidebar, then press **Make plan**.")
+    st.info("Write your brief in the sidebar, then press **Make plan**. A planner combines the three "
+            "agents, settles disagreements, and splits the budget under the brief's limits.")
     st.stop()
 
 with st.spinner("The agents are working. The first run can take a few minutes."):
     res = run(s.cfg)
+
 if res is None:
-    st.warning("No valid plan. Change the topics or raise the budget.")
+    posts, creators, date, _ = setup()
+    counts, nearest = funnel(posts, creators, date, s.cfg["keywords"], s.cfg["avoid"], s.cfg["budget"])
+    st.warning("No valid plan for this brief — here is exactly where creators dropped out:")
+    st.dataframe(pd.DataFrame({"Stage": list(counts), "Creators left": list(counts.values())}),
+                 hide_index=True, width="stretch")
+    st.write("**Topics that actually exist in this data** (recent hashtags): " + ", ".join(nearest))
+    st.info("Try one of those topics, remove an avoid word, or raise the budget. "
+            "This dataset covers skincare/beauty creators, so unrelated briefs (e.g. gaming) "
+            "legitimately have no matching creators.")
+    if msg:
+        s.chat += [("user", msg), ("assistant",
+                    "No plan could be built: " + "; ".join(f"{k}: {v}" for k, v in counts.items())
+                    + ". Topics present in the data: " + ", ".join(nearest))]
     st.stop()
+
 p, rej, c, dec, secs = res
 if msg:
-    reply = llm.answer(msg, facts(p, rej, c, dec, s.cfg)) if s.cfg == before else f"Plan updated. Spend is now ₹{p.amount.sum():,}."
+    reply = (llm.answer(msg, facts(p, rej, c, dec, s.cfg)) if s.cfg == before
+             else f"Plan updated. Spend is now {inr(p.amount.sum())} on {len(p)} creators, "
+                  f"{int(p.posts.sum())} posts, expected {views(p.expected.sum())} views.")
     s.chat += [("user", msg), ("assistant", reply)]
+    with st.container(border=True):
+        st.chat_message("user").write(msg)
+        st.chat_message("assistant").write(reply)
 
 m = st.columns(4)
-m[0].metric("Spend", f"₹{p.amount.sum():,}", f"of ₹{s.cfg['budget']:,}", delta_color="off")
+m[0].metric("Spend", inr(p.amount.sum()), f"of {inr(s.cfg['budget'])}", delta_color="off")
 m[1].metric("Creators", len(p))
 m[2].metric("Posts", int(p.posts.sum()))
-m[3].metric("Expected views", f"{p.expected.sum():,.0f}", f"{p.low.sum():,.0f} to {p.high.sum():,.0f}", delta_color="off")
+m[3].metric("Expected views", views(p.expected.sum()),
+            f"80% range {views(p.low.sum())} to {views(p.high.sum())}", delta_color="off")
+st.caption(f"Goal: {s.cfg.get('goal','')} · Audience: {s.cfg.get('audience','')} · "
+           f"Topics: {', '.join(s.cfg['keywords'])} · Avoid: {', '.join(s.cfg['avoid']) or '—'}")
 
-link = {"channel": st.column_config.LinkColumn("Channel", display_text="Open ↗")}
-def show(df, cols):
+
+def show(df, cols, rename=None):
     df = df.assign(channel="https://www.youtube.com/channel/" + df.creator_id.astype(str))
-    st.dataframe(df[["channel"] + cols], hide_index=True, width="stretch", column_config=link)
+    st.dataframe(df[["channel"] + cols].rename(columns=rename or {}), hide_index=True, width="stretch",
+                 column_config={"channel": st.column_config.LinkColumn("Channel", display_text="Open ↗")})
 
-cols = ["creator_id", "posts", "amount", "low", "expected", "high", "doubt", "concern"]
-t1, t2, t3, t4 = st.tabs(["✅ Plan", "❌ Rejected", "⚖️ Disagreements", "💬 Questions"])
+
+def plan_table(df):
+    out = pd.DataFrame({
+        "creator_id": df.creator_id, "Creator": [label(x) for x in df.itertuples()],
+        "Followers": [f"{x:,.0f}" for x in df.followers],
+        "Posts": df.posts.astype(int), "₹/post": [inr(x) for x in df.cost],
+        "Amount": [inr(x) for x in df.amount],
+        "Usual views/post": [views(x) for x in df.usual],
+        "Expected views": [views(x) for x in df.expected],
+        "80% range": [f"{views(a)} – {views(b)}" for a, b in zip(df.low, df.high)],
+        "Uplift vs usual": [f"{x:+.0%}" for x in df.uplift],
+        "Rising topics": [", ".join(h) or "—" for h in df.hot],
+        "Doubt": [f"{x:.2f}" for x in df.doubt], "Concern": df.concern})
+    out.index = df.index
+    return out
+
+
+t1, t2, t3, t4, t5, t6 = st.tabs(
+    ["✅ Plan", "🤖 Agents", "❌ Rejected", "⚖️ Disagreements", "🧪 Ablation", "💬 Questions"])
+
 with t1:
-    base = alt.Chart(p).encode(y=alt.Y("creator_id:N", sort="-x", title=None))
+    chart = p.assign(Creator=[label(x) for x in p.itertuples()])
+    base = alt.Chart(chart).encode(y=alt.Y("Creator:N", sort="-x", title=None))
     st.altair_chart(base.mark_bar(height=8, color="#8b5cf6", opacity=.45).encode(
-        x=alt.X("low:Q", title="Views: low, expected (dot), high"), x2="high:Q")
+        x=alt.X("low:Q", title="Views: 80% low, expected (dot), 80% high"), x2="high:Q")
         + base.mark_circle(size=140, color="#22d3ee").encode(x="expected:Q"), width="stretch")
-    show(p, cols)
-    st.caption("Low and high are summed per-post estimates. Past posts do not prove future results. "
-               "New posts, new rising topics or an auditor concern would change the plan.")
+    show(plan_table(p).assign(creator_id=p.creator_id),
+         list(plan_table(p).columns))
+    st.subheader("Brief limits")
+    checks = constraint_check(p, s.cfg["budget"])
+    cols = st.columns(3)
+    for i, (name, ok, detail) in enumerate(checks):
+        cols[i % 3].write(f"{'✅' if ok else '❌'} **{name}** — {detail}")
+    st.caption("Low/high are summed per-post 80% estimates, so the plan range is wider than a true "
+               "80% range for the total. Past posts suggest what may work; they do not prove it.")
+    st.subheader("What would change this plan")
+    bullets = []
+    if len(rej):
+        top = rej.iloc[0]
+        bullets.append(f"Budget +{inr(top.cost)} would let the strongest rejected creator "
+                       f"({label(top)}, expected {views(top.expected)} views/post) compete for a slot.")
+    risky = p[p.doubt > 0.8]
+    if len(risky):
+        bullets.append(f"{len(risky)} chosen creator(s) carry auditor doubt above 0.80 — they were kept "
+                       "because expected value still beat the alternatives at this Caution level; "
+                       "raising Caution or new posts clearing the concern would change the split.")
+    bullets.append("A new rising topic from Trend Scout, a creator going quiet, or a price-band "
+                   "change (follower count crossing a rate-card band) would re-rank candidates.")
+    for b in bullets:
+        st.write("• " + b)
     x, y = st.columns(2)
     if x.button("Approve plan", type="primary", width="stretch"):
         st.success("Approved. No money is moved by this app.")
-    y.download_button("Download plan", p[cols].to_csv(index=False), "plan.csv", width="stretch")
+    y.download_button("Download plan (CSV)", p.to_csv(index=False), "plan.csv", width="stretch")
+
 with t2:
-    show(rej, ["creator_id", "cost", "expected", "doubt", "concern"])
+    st.subheader("📈 Trend Scout — topics forecast to grow (next 4 weeks)")
+    tr = get_trends()
+    if len(tr):
+        st.dataframe(pd.DataFrame({"Topic": tr.index,
+                                   "Forecast growth (× last 4 weeks)": [f"{np.exp(v):.2f}×" for v in tr.values]}),
+                     hide_index=True, width="stretch")
+    else:
+        st.info("No topic had enough recent posts to forecast.")
+    st.caption("Method: LightGBM on 8 weekly hashtag counts, trained only on windows ending before "
+               "the plan date. Chosen creators on a rising topic get a small planner boost.")
+    st.subheader("🔮 Influencer Intel — predicted vs usual (chosen creators)")
+    intel = pd.DataFrame({
+        "Creator": [label(x) for x in p.itertuples()],
+        "Usual views/post": [views(x) for x in p.usual],
+        "Predicted/post": [views(x / n) for x, n in zip(p.expected, p.posts)],
+        "Uplift": [f"{x:+.0%}" for x in p.uplift],
+        "80% range/post": [f"{views(a / n)} – {views(b / n)}" for a, b, n in zip(p.low, p.high, p.posts)],
+        "Topic fit (recent posts)": [f"{x:.0%}" for x in p.topic_fit]})
+    st.dataframe(intel, hide_index=True, width="stretch")
+    st.caption("Method: trained LightGBM quantile model (10th/50th/90th percentile of log views vs "
+               "usual), range calibrated on held-out weeks. Prompting an LLM does not count as this model.")
+    st.subheader("🛡️ Campaign Auditor — doubt evidence (chosen creators)")
+    aud = pd.DataFrame({
+        "Creator": [label(x) for x in p.itertuples()],
+        "Doubt (0–1)": [f"{x:.2f}" for x in p.doubt], "Main concern": p.concern,
+        "Spike ×usual": [f"{x:.1f}" for x in p["spike"]],
+        "Gap ×normal": [f"{x:.1f}" for x in p["gap"]],
+        "Caption shift (0–1)": [f"{x:.2f}" for x in p["shift"]]})
+    st.dataframe(aud, hide_index=True, width="stretch")
+    for k, v in CONCERN_MEANING.items():
+        if k != "none":
+            st.caption(f"**{k}**: {v}.")
+    st.caption("Doubt is the creator's worst percentile rank across spike/gap/shift, so some creators "
+               "always score near 1 — read it with the raw evidence columns, not as a probability.")
+
 with t3:
-    if not dec:
-        st.info("The agents had no disagreement this time.")
-    for cid, d in dec.items():
-        with st.container(border=True):
-            st.markdown(f"**{cid}**: {d.get('decision', '').upper()}"); st.write(d.get("reason", ""))
+    if len(rej):
+        rt = pd.DataFrame({
+            "creator_id": rej.creator_id, "Creator": [label(x) for x in rej.itertuples()],
+            "Followers": [f"{x:,.0f}" for x in rej.followers],
+            "₹/post": [inr(x) for x in rej.cost],
+            "Expected views/post": [views(x) for x in rej.expected],
+            "Views per ₹": [f"{x:.2f}" for x in rej.views_per_rupee],
+            "Doubt": [f"{x:.2f}" for x in rej.doubt], "Concern": rej.concern,
+            "Would be picked if…": [
+                (f"budget rose by about {inr(x.cost)}, or a chosen creator dropped out"
+                 if x.doubt <= 0.8 else
+                 f"auditor doubt fell (now {x.doubt:.2f}, {x.concern}) or budget rose by {inr(x.cost)}")
+                for x in rej.itertuples()]})
+        rt.index = rej.index
+        show(rt, list(rt.columns))
+        st.caption("Strongest rejected candidates by expected views. They lost on risk-adjusted "
+                   "value per rupee, a brief limit, or auditor doubt — ask in chat: Why not <creator_id>?")
+    else:
+        st.info("No other candidates matched this brief.")
+
 with t4:
+    if dec:
+        st.write("Trend Scout favoured these creators; Campaign Auditor doubted them. "
+                 "The planner settled each clash like this:")
+        for cid, d in dec.items():
+            with st.container(border=True):
+                st.markdown(f"**{cid}**: {d.get('decision', '').upper()}")
+                st.write(d.get("reason", ""))
+    else:
+        st.info("No direct clash this time (no creator was both on a rising topic and doubt > 0.80). "
+                "Closest calls:")
+        hot_c = c[c.hot.map(bool)].nlargest(5, "doubt")
+        pool = hot_c if len(hot_c) else c.nlargest(5, "doubt")
+        st.dataframe(pd.DataFrame({
+            "Creator": [label(x) for x in pool.itertuples()],
+            "Rising topics": [", ".join(h) or "—" for h in pool.hot],
+            "Doubt": [f"{x:.2f}" for x in pool.doubt], "Concern": pool.concern,
+            "In plan": ["yes" if i in p.index else "no" for i in pool.index]}),
+            hide_index=True, width="stretch")
+
+with t5:
+    st.write("Re-run the planner with one agent removed, same brief and budget. "
+             "This shows what each agent actually contributes.")
+    key = (tuple(s.cfg["keywords"]), tuple(s.cfg["avoid"]), s.cfg["budget"], s.cfg["risk"])
+    if st.button("Run ablation", width="stretch"):
+        posts, creators, date, (mod, wid) = setup()
+        base_range = (float(np.median(np.log((c.low + 1) / (c.usual + 1)))),
+                      float(np.median(np.log((c.high + 1) / (c.usual + 1)))))
+        rows = [{"Plan": "Full (all agents)", "Spend": inr(p.amount.sum()), "Creators": len(p),
+                 "Posts": int(p.posts.sum()), "Expected views": views(p.expected.sum())}]
+        with st.spinner("Re-planning without each agent…"):
+            for name, kw in [("Without Trend Scout", dict(use_trend=False)),
+                             ("Without Campaign Auditor", dict(use_audit=False)),
+                             ("Without Influencer Intel (usual views only)",
+                              dict(use_intel=False, base=base_range))]:
+                cc = candidates(posts, creators, date, s.cfg["keywords"], s.cfg["avoid"],
+                                mod, wid, **kw)
+                cc = cc[~cc.creator_id.isin(s.cfg["exclude"])] if len(cc) else cc
+                pp = plan(cc, s.cfg["budget"], s.cfg["risk"]) if len(cc) else None
+                rows.append({"Plan": name,
+                             "Spend": inr(pp.amount.sum()) if pp is not None else "—",
+                             "Creators": len(pp) if pp is not None else 0,
+                             "Posts": int(pp.posts.sum()) if pp is not None else 0,
+                             "Expected views": views(pp.expected.sum()) if pp is not None else "no plan"})
+        s.ablation = (key, pd.DataFrame(rows))
+    if s.get("ablation", (None,))[0] == key:
+        st.dataframe(s.ablation[1], hide_index=True, width="stretch")
+        st.caption("Expected views use each variant's own predictions, so compare creator "
+                   "choices and spend too — the backtest (backtest.py) scores variants on "
+                   "what posts actually earned.")
+
+with t6:
     if not s.chat:
-        st.write("Type in the box below, for example: *Why not* followed by a creator ID.")
+        st.write("Type in the box below, for example: *Why not* followed by a creator ID, "
+                 "or *Cut the budget to ₹6,00,000*.")
     for role, text in s.chat:
         st.chat_message(role).write(text)
-st.caption(f"{secs:.1f}s · LLM tokens this session: {llm.usage['input']} in, {llm.usage['output']} out")
+
+st.caption(f"Planned in {secs:.1f}s · {llm.status()['label']} · LLM tokens this session: "
+           f"{llm.usage['input']} in, {llm.usage['output']} out · {llm.cost_label()}")

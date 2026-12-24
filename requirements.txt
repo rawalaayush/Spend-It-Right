@@ -1,7 +1,8 @@
 numpy
 pandas
 lightgbm
-scikit-learn
 scipy>=1.9
 streamlit
+altair
+requests
 anthropic
