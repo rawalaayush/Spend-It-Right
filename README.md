@@ -88,8 +88,14 @@ order after Gemini). Override the model with `GEMINI_MODEL` / `GROQ_MODEL` /
 Real data: replace `data/posts.csv` (creator_id,date,caption,views) and
 `data/creators.csv` (creator_id,followers[,name,handle,collected]), and delete
 `data/SYNTHETIC`. Collect with `collect_youtube.py` (needs `YT_KEY`); add
-names/handles to already-collected creators with
-`python collect_youtube.py --backfill-names`. Set KEY and AVOID in backtest.py.
+names to already-collected creators with
+`python collect_youtube.py --backfill-names` — with `YT_KEY` set it uses the
+Data API (name + handle); without a key it falls back to each channel's
+public RSS feed (name only, no handle). Creator names in the shipped
+`data/creators.csv` were fetched on 2026-12-25 via those public RSS feeds
+(`youtube.com/feeds/videos.xml?channel_id=…`); follower counts and the
+`collected` date are unchanged from the original 2026-12-23 collection.
+Set KEY and AVOID in backtest.py.
 
 ### Data note (fill in before Day 3 submission — do not change after)
 

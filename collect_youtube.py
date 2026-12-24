@@ -1,13 +1,16 @@
 """Collect public YouTube data into data/posts.csv and data/creators.csv.
 Safe to run again: channels already saved are skipped."""
-import os, sys, json, datetime as dt, requests, pandas as pd
+import os, sys, json, time, datetime as dt, requests, pandas as pd
+import xml.etree.ElementTree as ET
 
 QUERIES = ["sunscreen review", "skincare routine india", "skincare for beginners", "beauty tips hindi",
     "makeup tutorial india", "college skincare", "affordable beauty haul", "outdoor vlog india",
     "trekking vlog india", "travel skincare", "grooming tips men", "glowing skin routine",
     "beauty vlogger small channel", "daily routine vlog girl", "dermat skincare hindi", "camping vlog india"]
 TARGET = 400
-KEY = os.getenv("YT_KEY") or input("Paste your API key and press Enter: ").strip()
+KEY = os.getenv("YT_KEY", "")
+if not KEY and "--backfill-names" not in sys.argv:
+    KEY = input("Paste your API key and press Enter: ").strip()
 
 def api(path, **params):
     r = requests.get(f"https://www.googleapis.com/youtube/v3/{path}", params=params,
@@ -55,25 +58,60 @@ def videos(playlist):
     return out
 
 
+def rss_name(cid):
+    """Channel title from the public RSS feed (no API key; no handle in feed)."""
+    r = requests.get(f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}",
+                     headers={"User-Agent": "Mozilla/5.0 (Spend It Right research)"}, timeout=20)
+    if r.status_code in (403, 429):
+        raise RuntimeError(f"RSS blocked/rate-limited ({r.status_code}) — stopping, retry later")
+    if r.status_code != 200:
+        return ""
+    root = ET.fromstring(r.content)
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    el = root.find("a:author/a:name", ns)
+    if el is None:
+        el = root.find("a:title", ns)
+    return (el.text or "").strip() if el is not None else ""
+
 def backfill_names():
-    """Add name/handle to creators already saved (they were skipped on re-runs)."""
+    """Add name/handle to creators already saved (they were skipped on re-runs).
+    With YT_KEY set: Data API (name + handle). Without: public RSS feeds
+    (name only), sequential with a small delay, checkpointed as it goes."""
     for path in ("data/creators.csv", "data/real/creators.csv"):
         if not os.path.exists(path):
             continue
-        df = pd.read_csv(path)
+        df = pd.read_csv(path, dtype={"name": object, "handle": object})
         for col in ("name", "handle"):
             if col not in df.columns:
                 df[col] = ""
-        todo = df[df.name.fillna("") == ""].creator_id.tolist()
-        info = {}
-        for i in range(0, len(todo), 50):
-            for ch in api("channels", part="snippet", id=",".join(todo[i:i + 50]),
-                          maxResults=50)["items"]:
-                info[ch["id"]] = (ch["snippet"]["title"], ch["snippet"].get("customUrl", ""))
-        for cid, (name, handle) in info.items():
-            df.loc[df.creator_id == cid, ["name", "handle"]] = [name, handle]
-        df.to_csv(path, index=False)
-        print(f"{path}: names for {df.name.fillna('').ne('').sum()}/{len(df)} creators")
+            df[col] = df[col].fillna("")
+        todo = df[df.name == ""].creator_id.tolist()
+        if KEY:
+            info = {}
+            for i in range(0, len(todo), 50):
+                for ch in api("channels", part="snippet", id=",".join(todo[i:i + 50]),
+                              maxResults=50)["items"]:
+                    info[ch["id"]] = (ch["snippet"]["title"], ch["snippet"].get("customUrl", ""))
+            for cid, (name, handle) in info.items():
+                df.loc[df.creator_id == cid, ["name", "handle"]] = [name, handle]
+            df.to_csv(path, index=False)
+        else:
+            print(f"{path}: no YT_KEY, using public RSS feeds for {len(todo)} creators")
+            for n, cid in enumerate(todo, 1):
+                try:
+                    name = rss_name(cid)
+                except (RuntimeError, requests.RequestException, ET.ParseError) as e:
+                    print("Stopped:", e)
+                    break
+                if name:
+                    df.loc[df.creator_id == cid, "name"] = name
+                if n % 25 == 0:
+                    df.to_csv(path, index=False)
+                    print(f"  {n}/{len(todo)} checked, "
+                          f"{df.name.ne('').sum()} named so far")
+                time.sleep(0.4)
+            df.to_csv(path, index=False)
+        print(f"{path}: names for {df.name.ne('').sum()}/{len(df)} creators")
 
 if "--backfill-names" in sys.argv:
     backfill_names()
