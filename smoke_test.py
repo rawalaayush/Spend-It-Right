@@ -37,6 +37,59 @@ def llm_tests():
     assert "12345" in ans, ans
     print("LLM fallback (no key): brief parse, settle, grounded answer ✓")
 
+    # Why-answers: rich fallback, first-creator resolution, grounding guard
+    rec = dict(row=1, creator_id="UCfirst", label="UCfirst…", followers=1_060_000, posts=1,
+               cost=300_000, amount=300_000, share=0.30, usual=880_000,
+               expected_total=990_000, expected_per_post=990_000, low_total=230_000,
+               high_total=3_700_000, low_per_post=230_000, high_per_post=3_700_000,
+               uplift=0.13, topic_fit=0.10, hot=["#skincareroutine"], doubt=0.41,
+               concern="gap", concern_meaning="long posting gaps", views_per_rupee=3.30,
+               decision="", decision_reason="",
+               why=["Largest expected reach in the plan (9.9L views)"],
+               comparison="", would_change="")
+    rej_rec = dict(rec, row=1, creator_id="UCrejected", label="UCrejected…", posts=1,
+                   cost=120_000, amount=120_000, share=0.12, doubt=0.90,
+                   views_per_rupee=2.10, why=[],
+                   comparison="For comparison, the weakest-value chosen creator still offers "
+                              "3.30 expected views per rupee with auditor doubt 0.41 (gap)",
+                   would_change="a budget rise of about ₹1,20,000, a chosen creator dropping "
+                                "out, or auditor doubt falling from 0.90 (gap)")
+    ctx = dict(budget=1_000_000, spent=1_000_000, total_posts=8, total_expected=4_423_905,
+               total_low=1_280_657, total_high=18_212_068, chosen=[rec], rejected=[rej_rec])
+    facts_text = ("row 1 (the first creator in the plan table): UCfirst — CHOSEN; "
+                  "1 post at ₹3,00,000 per post (raw 300000); expected 9.9L views per post "
+                  "(raw 990000); uplift +13%; topic fit 10%; rising topics #skincareroutine; "
+                  "auditor doubt 0.41 (gap); value 3.30 expected views per rupee. "
+                  "Plan expected 44.2L views (raw 4423905).")
+    fb = llm.answer("Why was the first creator picked?", facts_text, ctx)
+    assert "row 1" in fb and "₹3,00,000" in fb and "1 post at" in fb, fb
+    assert "topic fit" in fb.lower() and "doubt" in fb.lower() and len(fb.split()) >= 40, fb
+    assert "1 posts" not in fb, fb
+    fb2 = llm.answer("Why not UCrejected?", facts_text, ctx)
+    assert "not picked" in fb2 and "What would change this" in fb2, fb2
+    print("Why fallback (first creator):", fb)
+    print("Why fallback (why not):", fb2)
+
+    real_ask = llm.ask
+    rich = ("The first creator was picked for 1 post at ₹3,00,000 because Influencer Intel "
+            "expects 9.9L views, an uplift of +13% over their usual views, giving strong "
+            "value at 3.30 expected views per rupee. Topic fit is 10% and Trend Scout flags "
+            "the rising topic #skincareroutine, while auditor doubt is a low 0.41, so the "
+            "risk looks manageable within the plan's 44.2L expected views. Past posts "
+            "suggest what may work; they do not prove future results.")
+    try:
+        llm.ask = lambda system, text: rich
+        assert llm.answer("Why was the first creator picked?", facts_text, ctx) == rich
+        llm.ask = lambda system, text: rich.replace("9.9L", "99.9L")  # invented number
+        out = llm.answer("Why was the first creator picked?", facts_text, ctx)
+        assert "99.9L" not in out and "row 1" in out, out
+        llm.ask = lambda system, text: "Chosen, with 1 posts and amount 300000."  # too thin
+        out = llm.answer("Why was the first creator picked?", facts_text, ctx)
+        assert "1 posts" not in out and len(out.split()) >= 40, out
+    finally:
+        llm.ask = real_ask
+    print("Why answers: rich LLM passes grounding, invented/thin answers -> rich fallback ✓")
+
     import requests
 
     class FakeResp:

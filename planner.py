@@ -93,7 +93,8 @@ def constraint_check(p, budget):
     per_post = p.amount / p.posts
     return [
         ("At least 4 creators", len(p) >= 4, f"{len(p)} creators"),
-        ("At most 3 posts per creator", bool((p.posts <= 3).all()), f"max {int(p.posts.max())} posts"),
+        ("At most 3 posts per creator", bool((p.posts <= 3).all()),
+         f"max {int(p.posts.max())} post" + ("" if int(p.posts.max()) == 1 else "s")),
         ("At most 35% of budget per creator", bool((p.amount <= 0.35 * budget + 1).all()),
          f"max {p.amount.max() / budget:.0%} of budget"),
         ("At most 2 creators with 10L+ followers", int((p.followers >= 1_000_000).sum()) <= 2,

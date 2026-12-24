@@ -163,14 +163,176 @@ def settle(conflicts):
 
 
 def numbers(s):
-    return {float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*\.?\d*", s) if x.strip(",")}
+    """Numbers in text, normalised so formatting variants of the SAME value
+    match: Indian/western commas are stripped, and a lakh/crore suffix is
+    expanded (44.2L -> 4420000). A value only passes the grounding check if
+    that exact (normalised) value appears in the facts, so the app puts both
+    raw and formatted forms in the facts and the LLM copies one of them."""
+    out = set()
+    for num, suffix in re.findall(r"(\d[\d,]*\.?\d*)\s*(cr|lakh|lakhs|l)?\b", str(s), re.I):
+        if not num.strip(","):
+            continue
+        v = float(num.replace(",", ""))
+        if suffix:
+            v *= 1e7 if suffix.lower() == "cr" else 1e5
+        out.add(round(v, 4))
+    return out
 
 
-def answer(question, facts):
-    out = ask("Answer the brand manager in plain language using only these facts. Copy numbers exactly; "
-              "never calculate or invent any.", f"Facts:\n{facts}\n\nQuestion: {question}")
-    if out and numbers(out) <= numbers(facts + question):
-        return out
+def _grounded(out, facts, question):
+    allowed = numbers(facts) | numbers(question)
+    return all(any(abs(v - a) <= max(0.01, abs(a) * 0.001) for a in allowed)
+               for v in numbers(out))
+
+
+# ---- formatting helpers (shared by the deterministic fallback) ----
+def indian(x):
+    x = int(round(x)); s = str(abs(x))
+    if len(s) > 3:
+        head, tail, parts = s[:-3], s[-3:], []
+        while len(head) > 2:
+            parts.insert(0, head[-2:]); head = head[:-2]
+        s = ",".join(([head] if head else []) + parts + [tail])
+    return ("-" if x < 0 else "") + s
+
+
+def inr(x):
+    return "₹" + indian(x)
+
+
+def views_fmt(x):
+    if abs(x) >= 1e7:
+        return f"{x / 1e7:.2f} Cr"
+    if abs(x) >= 1e5:
+        return f"{x / 1e5:.1f}L"
+    return indian(x)
+
+
+def plural(n, word):
+    return f"{int(n)} {word}" + ("" if int(n) == 1 else "s")
+
+
+_ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+             "sixth": 6, "seventh": 7, "eighth": 8}
+
+
+def _target(question, context):
+    """Resolve which creator the question is about: an explicit creator_id,
+    'row 2', 'the first/second/... creator', or 'the last creator'.
+    Returns (record, 'chosen'|'rejected') or (None, None)."""
+    if not context:
+        return None, None
+    q = question.lower()
+    for kind in ("chosen", "rejected"):
+        for r in context.get(kind, []):
+            cid = str(r.get("creator_id", ""))
+            if cid and cid.lower() in q:
+                return r, kind
+    m = re.search(r"row\s*(\d+)", q)
+    n = int(m.group(1)) if m else next((v for w, v in _ORDINALS.items()
+                                        if re.search(rf"\b{w}\b", q)), None)
+    if n is None and re.search(r"\blast\b", q):
+        n = len(context.get("chosen", [])) or None
+    if n:
+        for r in context.get("chosen", []):
+            if r.get("row") == n:
+                return r, "chosen"
+    return None, None
+
+
+def _evidence_sentences(r, kind, context):
+    """Multi-sentence evidence explanation built only from the record."""
+    name = r.get("label") or r.get("creator_id", "This creator")
+    posts = int(r.get("posts") or 1)
+    hot = ", ".join(r.get("hot") or [])
+    bits = []
+    if kind == "chosen":
+        bits.append(
+            f"{name} (row {r.get('row')} in the plan table) was picked for "
+            f"{plural(posts, 'post')} at {inr(r['cost'])} per post, "
+            f"{inr(r.get('amount', r['cost'] * posts))} in total "
+            f"({r.get('share', 0):.0%} of the budget, inside the 35% per-creator cap).")
+    else:
+        bits.append(
+            f"{name} was not picked, even though one post would cost {inr(r['cost'])} "
+            f"and is expected to earn about {views_fmt(r['expected_per_post'])} views.")
+    bits.append(
+        f"Influencer Intel predicts about {views_fmt(r['expected_per_post'])} views per post "
+        f"against a usual {views_fmt(r['usual'])} ({r.get('uplift', 0):+.0%} uplift), with an "
+        f"80% range of {views_fmt(r['low_per_post'])} to {views_fmt(r['high_per_post'])} views, "
+        f"so the value is about {r.get('views_per_rupee', 0):.2f} expected views per rupee.")
+    fit = f"Topic fit is {r.get('topic_fit', 0):.0%} of recent posts matching the brief"
+    fit += f", and Trend Scout flags rising topic(s) {hot}." if hot else \
+        ", and Trend Scout flags no rising topic for this creator."
+    bits.append(fit)
+    doubt = (f"Campaign Auditor doubt is {r.get('doubt', 0):.2f} "
+             f"({r.get('concern', 'none')}"
+             + (f": {r['concern_meaning']}" if r.get("concern_meaning") else "") + ").")
+    bits.append(doubt)
+    for b in r.get("why", []):
+        if hot and b.startswith("On rising topic"):
+            continue  # already covered in the topic-fit sentence above
+        bits.append(b if b.endswith(".") else b + ".")
+    if r.get("decision"):
+        bits.append(f"When the agents disagreed, the planner decided to {r['decision']} "
+                    f"this creator: {r.get('decision_reason', '')}".rstrip(": ") + ".")
+    if kind == "rejected" and r.get("comparison"):
+        bits.append(r["comparison"] if r["comparison"].endswith(".") else r["comparison"] + ".")
+    if kind == "rejected" and r.get("would_change"):
+        bits.append("What would change this: " + r["would_change"].rstrip(".") + ".")
+    bits.append("Past posts suggest what may work; they do not prove future results.")
+    return " ".join(bits)
+
+
+def fallback_answer(question, facts, context=None):
+    """Deterministic, evidence-rich answer when the LLM is unavailable, its
+    answer fails grounding, or it is too thin. Never a one-line template."""
+    r, kind = _target(question, context)
+    if r is not None:
+        return _evidence_sentences(r, kind, context)
+    if context and re.search(r"\bwhy\b", question, re.I) and context.get("chosen"):
+        return _evidence_sentences(context["chosen"][0], "chosen", context)
+    if context and context.get("chosen"):
+        lines = [f"The plan spends {inr(context['spent'])} of {inr(context['budget'])} on "
+                 f"{plural(len(context['chosen']), 'creator')} and "
+                 f"{plural(context['total_posts'], 'post')}, expecting about "
+                 f"{views_fmt(context['total_expected'])} views "
+                 f"(80% range {views_fmt(context['total_low'])} to "
+                 f"{views_fmt(context['total_high'])})."]
+        for r in context["chosen"]:
+            lines.append(
+                f"Row {r['row']}: {r.get('label') or r['creator_id']} — "
+                f"{plural(r['posts'], 'post')} for {inr(r['amount'])}, expected "
+                f"{views_fmt(r['expected_total'])} views, topic fit {r.get('topic_fit', 0):.0%}, "
+                f"auditor doubt {r.get('doubt', 0):.2f} ({r.get('concern', 'none')}).")
+        lines.append("Ask 'Why was the first creator picked?' or 'Why not <creator_id>?' "
+                     "for the evidence behind any single choice.")
+        return "\n".join(lines)
     names = [w for w in re.findall(r"\w+", question) if re.search(r"\d", w)]
     hits = [l for l in facts.splitlines() if any(re.search(rf"\b{n}\b", l) for n in names)]
-    return "From the planner:\n\n" + "\n\n".join(hits or facts.splitlines()[:6])
+    body = "\n\n".join(hits or facts.splitlines()[:6])
+    return ("Here is the planner evidence for that question. " + body +
+            "\n\nPast posts suggest what may work; they do not prove future results.")
+
+
+_EVIDENCE_WORDS = ("topic", "uplift", "doubt", "views per rupee", "rising",
+                   "range", "follower", "value", "auditor", "trend", "usual")
+
+
+def answer(question, facts, context=None):
+    out = ask(
+        "You are explaining a creator spending plan to a brand manager. "
+        "Answer in 3 to 5 plain-language sentences and explain WHY, using the evidence in "
+        "the facts: value (expected views per rupee), topic fit and rising topics, uplift "
+        "versus the creator's usual views, auditor doubt/risk, and the brief limits. "
+        "Resolve references like 'the first creator' or 'row 2' using the row labels in "
+        "the facts. Copy every number exactly as written in the facts (Indian formatting, "
+        "₹ amounts, % and L/Cr view figures included); never calculate, round differently, "
+        "or invent any number. Use correct grammar and plurals (1 post, 2 posts). "
+        "End by noting past posts suggest, but do not prove, future results.",
+        f"Facts:\n{facts}\n\nQuestion: {question}")
+    thin = (not out or len(out.split()) < 40
+            or sum(w in out.lower() for w in _EVIDENCE_WORDS) < 2)
+    if out and not thin and _grounded(out, facts, question):
+        return out
+    return fallback_answer(question, facts, context)

@@ -128,15 +128,116 @@ def run(cfg, status=None):
     return p, rej, c, dec, time.time() - start
 
 
-def facts(p, rej, c, dec, cfg):
-    line = lambda x, s: (f"{x.creator_id} ({label(x)}): {s}; followers {x.followers}; price per post {x.cost}; "
-        f"usual views {x.usual:.0f}; expected views {x.expected:.0f} (80% range {x.low:.0f} to {x.high:.0f}); "
-        f"rising topics {x.hot or 'none'}; auditor doubt {x.doubt:.2f} ({x.concern}: "
-        f"{CONCERN_MEANING.get(x.concern, '')}). " + dec.get(x.creator_id, {}).get("reason", ""))
-    return "\n".join([f"Budget {cfg['budget']}; spent {p.amount.sum()}; goal {cfg.get('goal','')}; "
-                      f"audience {cfg.get('audience','')}."]
-        + [line(x, f"CHOSEN, {x.posts} posts, amount {x.amount}") for x in p.itertuples()]
-        + [line(x, "NOT CHOSEN: lower risk-adjusted value or a limit") for x in rej.itertuples()])
+def _why_bullets(p, rej, cfg):
+    """Precomputed evidence bullets per chosen creator (rankings within plan)."""
+    vpr = p.expected / p.amount
+    out = {}
+    for x in p.itertuples():
+        b = []
+        if vpr[x.Index] >= vpr.max() - 1e-9:
+            b.append(f"Best value in the plan at {vpr[x.Index]:.2f} expected views per rupee")
+        elif vpr[x.Index] >= vpr.median():
+            b.append(f"Above-median value in the plan at {vpr[x.Index]:.2f} expected views per rupee")
+        if x.hot:
+            b.append(f"On rising topic(s) {', '.join(x.hot)}, which Trend Scout forecasts to grow")
+        if x.uplift > 0:
+            b.append(f"Predicted {x.uplift:+.0%} above their usual views, so momentum is with them")
+        if x.topic_fit >= p.topic_fit.max() - 1e-9 and x.topic_fit > 0:
+            b.append(f"Strongest topic fit in the plan ({x.topic_fit:.0%} of recent posts match the brief)")
+        if x.doubt <= 0.5:
+            b.append(f"Low auditor doubt ({x.doubt:.2f}), so the history looks clean")
+        elif x.doubt > 0.8:
+            b.append(f"Kept despite auditor doubt {x.doubt:.2f} because expected value still "
+                     "beat the alternatives at this Caution level")
+        if x.expected >= p.expected.max() - 1e-9:
+            b.append(f"Largest expected reach in the plan ({views(x.expected)} views)")
+        out[x.creator_id] = b[:3]
+    return out
+
+
+def plan_context(p, rej, dec, cfg):
+    """Structured plan evidence for llm.answer(): row labels resolve
+    'the first creator', and the deterministic fallback explains from this."""
+    bullets = _why_bullets(p, rej, cfg)
+    weakest = None
+    if len(p):
+        w = p.loc[(p.expected / p.amount).idxmin()]
+        weakest = (f"For comparison, the weakest-value chosen creator still offers "
+                   f"{w.expected / w.amount:.2f} expected views per rupee with auditor "
+                   f"doubt {w.doubt:.2f} ({w.concern})")
+    def rec(x, row, chosen):
+        posts = int(x.posts) if chosen else 1
+        amount = float(x.amount) if chosen else float(x.cost)
+        total = float(x.expected) if chosen else float(x.expected)
+        return dict(row=row, creator_id=x.creator_id, label=label(x),
+                    followers=float(x.followers), posts=posts, cost=float(x.cost),
+                    amount=amount, share=amount / cfg["budget"],
+                    usual=float(x.usual), expected_total=total,
+                    expected_per_post=total / posts,
+                    low_total=float(x.low) if chosen else float(x.low),
+                    high_total=float(x.high) if chosen else float(x.high),
+                    low_per_post=float(x.low) / posts, high_per_post=float(x.high) / posts,
+                    uplift=float(x.uplift), topic_fit=float(x.topic_fit),
+                    hot=list(x.hot), doubt=float(x.doubt), concern=x.concern,
+                    concern_meaning=CONCERN_MEANING.get(x.concern, ""),
+                    views_per_rupee=float(x.views_per_rupee),
+                    decision=dec.get(x.creator_id, {}).get("decision", ""),
+                    decision_reason=dec.get(x.creator_id, {}).get("reason", ""),
+                    why=bullets.get(x.creator_id, []) if chosen else [],
+                    comparison="" if chosen else (weakest or ""),
+                    would_change="" if chosen else (
+                        f"a budget rise of about {inr(x.cost)}, a chosen creator dropping out, "
+                        + (f"or auditor doubt falling from {x.doubt:.2f} ({x.concern})"
+                           if x.doubt > 0.8 else "or higher topic fit on the brief")))
+    return dict(budget=cfg["budget"], spent=float(p.amount.sum()),
+                total_posts=int(p.posts.sum()), total_expected=float(p.expected.sum()),
+                total_low=float(p.low.sum()), total_high=float(p.high.sum()),
+                chosen=[rec(x, i + 1, True) for i, x in enumerate(p.itertuples())],
+                rejected=[rec(x, i + 1, False) for i, x in enumerate(rej.itertuples())])
+
+
+def facts(p, rej, c, dec, cfg, ctx=None):
+    """Evidence text for the LLM. Every number appears raw AND formatted
+    (Indian commas, ₹, %, L/Cr) so the grounding check accepts either form
+    copied verbatim, and rows are labelled so 'first creator' resolves."""
+    ctx = ctx or plan_context(p, rej, dec, cfg)
+    ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
+    def line(r, chosen):
+        row = (f"row {r['row']} (the {ordinals[r['row'] - 1]} creator in the plan table)"
+               if chosen and r['row'] <= len(ordinals) else f"rejected candidate {r['row']}")
+        return (
+            f"{row}: {r['creator_id']} ({r['label']}) — "
+            f"{'CHOSEN' if chosen else 'NOT CHOSEN'}; "
+            f"followers {r['followers']:.0f} ({llm.indian(r['followers'])}); "
+            f"{llm.plural(r['posts'], 'post')} at {inr(r['cost'])} per post "
+            f"(raw {r['cost']:.0f}), amount {inr(r['amount'])} (raw {r['amount']:.0f}), "
+            f"{r['share']:.0%} of budget; usual views per post {views(r['usual'])} "
+            f"(raw {r['usual']:.0f}); expected {views(r['expected_per_post'])} views per post "
+            f"(raw {r['expected_per_post']:.0f}), {views(r['expected_total'])} total "
+            f"(raw {r['expected_total']:.0f}); 80% range {views(r['low_per_post'])} to "
+            f"{views(r['high_per_post'])} per post (raw {r['low_per_post']:.0f} to "
+            f"{r['high_per_post']:.0f}); uplift {r['uplift']:+.0%}; topic fit "
+            f"{r['topic_fit']:.0%}; rising topics {', '.join(r['hot']) or 'none'}; "
+            f"auditor doubt {r['doubt']:.2f} ({r['concern']}: {r['concern_meaning']}); "
+            f"value {r['views_per_rupee']:.2f} expected views per rupee. "
+            + ("Why evidence: " + "; ".join(r["why"]) + ". " if r["why"] else "")
+            + (f"Agent disagreement decision: {r['decision']} — {r['decision_reason']} "
+               if r["decision"] else "")
+            + (r["comparison"] + ". " if r["comparison"] else "")
+            + (f"What would change this: {r['would_change']}." if r["would_change"] else ""))
+    return "\n".join([
+        f"Plan summary: budget {inr(cfg['budget'])} (raw {cfg['budget']}); spent "
+        f"{inr(ctx['spent'])} (raw {ctx['spent']:.0f}); {llm.plural(len(p), 'creator')}; "
+        f"{llm.plural(ctx['total_posts'], 'post')}; expected {views(ctx['total_expected'])} "
+        f"views (raw {ctx['total_expected']:.0f}); 80% range {views(ctx['total_low'])} to "
+        f"{views(ctx['total_high'])} (raw {ctx['total_low']:.0f} to {ctx['total_high']:.0f}); "
+        f"goal {cfg.get('goal','')}; audience {cfg.get('audience','')}; topics "
+        f"{', '.join(cfg['keywords'])}; avoid {', '.join(cfg['avoid']) or 'none'}; "
+        f"caution {cfg.get('risk', 0.3):.2f}. Brief limits: at least 4 creators, at most "
+        f"3 posts per creator, at most 35% of budget per creator, at most 2 creators with "
+        f"10L+ followers, rate-card prices only."]
+        + [line(r, True) for r in ctx["chosen"]]
+        + [line(r, False) for r in ctx["rejected"]])
 
 
 s = st.session_state
@@ -232,9 +333,12 @@ if res is None:
 
 p, rej, c, dec, secs = res
 if msg:
-    reply = (llm.answer(msg, facts(p, rej, c, dec, s.cfg)) if s.cfg == before
-             else f"Plan updated. Spend is now {inr(p.amount.sum())} on {len(p)} creators, "
-                  f"{int(p.posts.sum())} posts, expected {views(p.expected.sum())} views.")
+    ctx = plan_context(p, rej, dec, s.cfg)
+    reply = (llm.answer(msg, facts(p, rej, c, dec, s.cfg, ctx), ctx) if s.cfg == before
+             else f"Plan updated. Spend is now {inr(p.amount.sum())} on "
+                  f"{llm.plural(len(p), 'creator')} and {llm.plural(int(p.posts.sum()), 'post')}, "
+                  f"expected {views(p.expected.sum())} views "
+                  f"(80% range {views(p.low.sum())} to {views(p.high.sum())}).")
     s.chat += [("user", msg), ("assistant", reply)]
     with st.container(border=True):
         st.chat_message("user").write(msg)
