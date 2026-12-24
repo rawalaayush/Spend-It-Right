@@ -63,3 +63,10 @@ def fits(caption_text, keywords, avoid):
     text = caption_text.lower()
     has = lambda words: any(re.search(rf"\b{re.escape(w.strip().lower())}\b", text) for w in words if w.strip())
     return has(keywords) and not has(avoid)
+
+CONCERN_MEANING = {
+    "spike": "two posts in a row far above the creator's usual views (possible bought/inflated views)",
+    "gap": "an unusually long silence between posts compared with their normal posting gap",
+    "shift": "recent captions read very differently from their older captions (topic/audience change)",
+    "none": "no unusual pattern found",
+}
