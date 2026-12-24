@@ -468,8 +468,126 @@ def plan_table(df):
     return out
 
 
-t1, t2, t3, t4, t5, t6 = st.tabs(
-    ["✅ Plan", "🤖 Agents", "❌ Rejected", "⚖️ Disagreements", "🧪 Ablation", "💬 Questions"])
+def render_validation():
+    """Tuning-window results vs baselines, read from validation_results.json.
+
+    Instant (no compute): regenerate offline with `python validation.py`.
+    Honest by design — verdicts show losses as well as wins, and everything
+    is labelled tuning-only; the final test runs once after freezing."""
+    try:
+        v = json.load(open("validation_results.json"))
+    except Exception:
+        st.info("No validation_results.json yet. Generate it (tuning window only, "
+                "~1-2 minutes) with:  `python validation.py`  — then commit the JSON. "
+                "Never use the final test window for tuning; it runs once after freezing.")
+        return
+    st.warning("**Tuning window only** — these are not final-test scores. The final "
+               "test is run once, after freezing (Day 12).")
+    intel, trend = v["influencer_intel"], v["trend_scout"]
+    aud, spend, data = v["campaign_auditor"], v["spending_plan"], v["data"]
+    later, unseen_r = intel["later_posts"], intel["unseen_creators"]
+    var = spend["variants"]
+    def mark(ok, near=False):
+        return "✅" if ok else "〰️" if near else "❌"
+    cards = [
+        ("🔮 Influencer Intel",
+         f"{mark(unseen_r['clear_win_vs_usual'], not later['clear_win_vs_usual'])} "
+         f"MAE {later['mae_model']} vs usual {later['mae_usual_baseline']} (later posts); "
+         f"{unseen_r['mae_model']} vs {unseen_r['mae_usual_baseline']} (unseen creators)"),
+        ("📈 Trend Scout",
+         f"{mark(trend['agent_mean_hits'] > max(trend['last_month_mean_hits'], 2))} "
+         f"{trend['agent_mean_hits']}/10 hits vs last-month {trend['last_month_mean_hits']}/10, "
+         f"random 2/10"),
+        ("🛡️ Campaign Auditor",
+         f"{mark(aud['caught_mean_of_10'] > aud['jump_baseline_mean_of_10'], aud['caught_mean_of_10'] < 6)} "
+         f"catches {aud['caught_mean_of_10']}/10 planted problems vs jump rule "
+         f"{aud['jump_baseline_mean_of_10']}/10"),
+        ("💰 Spending plan",
+         f"{mark(var['full']['total'] > var['most_followed']['total'], var['full']['total'] < var['planner_baseline']['total'])} "
+         f"{views(var['full']['total'])} earned vs most-followed "
+         f"{views(var['most_followed']['total'])}, planner baseline "
+         f"{views(var['planner_baseline']['total'])}"),
+    ]
+    cols = st.columns(4)
+    for col, (title, text) in zip(cols, cards):
+        with col.container(border=True):
+            st.markdown(f"**{title}**")
+            st.write(text)
+    st.subheader("🔮 Influencer Intel vs usual-result baseline")
+    st.dataframe(pd.DataFrame([
+        {"Posts": name, "n": r["n_posts"], "MAE model": r["mae_model"],
+         "MAE usual baseline": r["mae_usual_baseline"],
+         "Improvement 95% CI": f"[{r['improvement_ci95'][0]}, {r['improvement_ci95'][1]}]",
+         "Clear win?": "yes" if r["clear_win_vs_usual"] else "not yet (CI includes 0)",
+         "80% range coverage": f"{r['coverage_80']:.1%}",
+         "Range width": r["range_width"], "Baseline width": r["baseline_range_width"]}
+        for name, r in [("Later posts (seen creators)", later),
+                        ("Unseen creators", unseen_r)]]),
+        hide_index=True, width="stretch")
+    st.caption("Target: log((views+1)/(usual+1)); usual = median of latest 10 allowed "
+               "posts. CI resamples creators 1,000 times. Coverage should be 75-85% "
+               "and narrower than the baseline range.")
+    st.subheader("📈 Trend Scout vs baselines (top-10 hits)")
+    st.dataframe(pd.DataFrame([
+        {"Forecast date": r["date"], "Topics in pool": str(r["topics_in_pool"]),
+         "Trend Scout hits/10": r["agent_hits_of_10"],
+         "Last-month hits/10": r["last_month_hits_of_10"], "Random": 2}
+        for r in trend["per_date"]] +
+        [{"Forecast date": "Mean", "Topics in pool": "—",
+          "Trend Scout hits/10": trend["agent_mean_hits"],
+          "Last-month hits/10": trend["last_month_mean_hits"], "Random": 2}]),
+        hide_index=True, width="stretch")
+    st.caption("Hit = forecast top-10 topic is among the fastest-growing 20% over the "
+               "next 4 weeks (growth = (next 4wk + 5)/(last 4wk + 5); topics need "
+               "≥10 posts in the previous 8 weeks).")
+    st.subheader("🛡️ Campaign Auditor vs jump-rule baseline (planted problems)")
+    st.dataframe(pd.DataFrame([
+        {"Planted problem": k, "Caught (mean)": f"{r['caught_mean']} of {r['of']}",
+         "Jump rule (mean)": f"{r['jump_baseline_mean']} of {r['of']}"}
+        for k, r in aud["by_type"].items()] +
+        [{"Planted problem": "Total (20 draws)",
+          "Caught (mean)": f"{aud['caught_mean_of_10']} of 10",
+          "Jump rule (mean)": f"{aud['jump_baseline_mean_of_10']} of 10"}]),
+        hide_index=True, width="stretch")
+    st.caption("50 creators per draw, 10 altered (3 spike ×5 for 2 weeks, 3 deleted "
+               "third, 4 topic-shifted last 5 posts); agent flags the 10 it trusts "
+               "least. Full marks need > baseline and ≥6/10 — we are not there yet, "
+               "mainly on spikes/gaps; topic shifts are caught well.")
+    st.subheader("💰 Spending plan — tuning earned views (5 plan dates, ₹10,00,000 brief)")
+    labels = {"full": "Full team", "most_followed": "Most-followed baseline",
+              "planner_baseline": "Planner baseline (usual views, no agents)",
+              "without_trend": "Without Trend Scout",
+              "without_auditor": "Without Campaign Auditor",
+              "without_intel": "Without Influencer Intel (usual views)"}
+    st.dataframe(pd.DataFrame([
+        {"Plan": labels[k], "Total earned views": indian(var[k]["total"]),
+         "vs full": f"{(var[k]['total'] / var['full']['total'] - 1):+.1%}",
+         "Per date": ", ".join(views(x) for x in var[k]["per_date"])}
+        for k in labels]), hide_index=True, width="stretch")
+    st.caption(spend["note"] + " Earned = views of bought posts actually published "
+               "in the next 28 days. Honest read: we crush most-followed, Trend and "
+               "Auditor each help a little, but Intel's plans earned less than "
+               "usual-view plans on these dates (viral outliers) — reported, not hidden.")
+    st.subheader("🗂️ Data & method")
+    st.write(f"{indian(data['creators'])} creators · {indian(data['posts'])} posts "
+             f"({data['posts_date_range'][0]} to {data['posts_date_range'][1]}) · "
+             f"{indian(data['creators_with_40plus_posts'])} creators with 40+ posts · "
+             f"price bands: " + ", ".join(f"{k}/post × {n}" for k, n in
+                                           data["price_bands_present"].items()))
+    sd = data["split_dates"]
+    st.write(f"Splits — training before {sd['training_before']}, tuning "
+             f"{sd['tuning'][0]} to {sd['tuning'][1]}, final test {sd['final_test'][0]} "
+             f"to {sd['final_test'][1]} · {data['unseen_creators']} unseen creators · "
+             f"seed {data['seed']} · result measure: {data['result_measure']}.")
+    for rule in data["leakage_rules"]:
+        st.caption("• " + rule)
+    st.subheader("🤖 Prompted-LLM baseline — pending")
+    st.info(v["llm_baseline"]["status"] + ". " + v["llm_baseline"]["plan"])
+
+
+t1, t2, t3, t4, t5, t6, t7 = st.tabs(
+    ["✅ Plan", "🤖 Agents", "❌ Rejected", "⚖️ Disagreements", "🧪 Ablation",
+     "💬 Questions", "📊 Validation"])
 
 with t1:
     chart = p.assign(Creator=[label(x) for x in p.itertuples()])
@@ -679,6 +797,9 @@ with t6:
                  "or *Cut the budget to ₹6,00,000*.")
     for role, text in s.chat:
         st.chat_message(role).write(text)
+
+with t7:
+    render_validation()
 
 record_last_action("plan change" if change_intent else "question" if msg else
                    "Make plan" if make else "re-plan" if replanned else None)

@@ -1,0 +1,388 @@
+{
+  "window": "tuning",
+  "disclaimer": "Tuning window only \u2014 final test is run once after freezing (Day 12). Do not report these as final-test scores.",
+  "generated_by": "validation.py",
+  "data": {
+    "creators": 380,
+    "posts": 98475,
+    "posts_date_range": [
+      "2009-04-14",
+      "2026-12-23"
+    ],
+    "creators_with_40plus_posts": 380,
+    "creators_spanning_12plus_months": 380,
+    "price_bands_present": {
+      "\u20b95,000": 32,
+      "\u20b912,000": 50,
+      "\u20b940,000": 115,
+      "\u20b91,20,000": 101,
+      "\u20b93,00,000": 82
+    },
+    "result_measure": "views",
+    "seed": 42,
+    "unseen_creators": 38,
+    "unseen_creator_ids": [
+      "UC2VPWMcQ1bQZfusob9TjdGg",
+      "UC34ylGWW_TwXs5RZuO309xA",
+      "UC365X-mldX-QPsxmIwyq2_Q",
+      "UC3YCsXJjxUY-nTbmQVQ3nSg",
+      "UC3b2Lh05RWeUklYNXYOdhpQ",
+      "UC4jbIZiyl9OUq4YpzQDOS9w",
+      "UC7yxrhquijWDoH0EsrinGWQ",
+      "UC8iJjhq3c1K1Mc-jpl51EKg",
+      "UCBDWmpOas4NJMj2ugGKRCzw",
+      "UCKRpf_HZfpLwxuIgyeYnsVw",
+      "UCMVLgVcixX2_gm7Hs49XY_g",
+      "UCMpQ40ncZxXcY4OPT7V9hwQ",
+      "UCN09OLhkvK3cdzkp7bPzQSA",
+      "UCOh1MqlmH0fKVVyfAWHONMQ",
+      "UCPCPWj_qJKNTv-eb04tAAIg",
+      "UCPN5Lw9-2jOcLgjW2aUHr7Q",
+      "UCRTiAVR_Z06ntmKKouMEZUQ",
+      "UCRz5d0OCdFaNMoZylLF56qA",
+      "UCS3yfq88v2rCGkLYXpDRgaA",
+      "UCVaSUu1B_Y4R2rFLUpvRmlA",
+      "UCWjrE-uy_lHS1vGMaH4rtsw",
+      "UC_WFZwKndr-jzIvKo1m-NyQ",
+      "UCb4l6L58yYFDhQbaFC0fPWQ",
+      "UCdIcBFMjmSqUC68yPtGmJ0Q",
+      "UCg054lONYIKZfOECmPBL9iA",
+      "UCh7sFvTDwhy0ysjEqbVdABQ",
+      "UChT6mgGZRsEE1qGv9QWbEYA",
+      "UCht20FQcvP8KATxdKAxJL8A",
+      "UCk7xJOWJEVR_oXsbdDQpq5A",
+      "UCkg52KfuD8Evhr8LgTE3ujg",
+      "UCmNSSliNq-oP91tkOuvS6dw",
+      "UCn-Z-bMAkRUXdeJ0GY0r5gA",
+      "UCn46Xx7227_tU_t8RPi0zpQ",
+      "UCnvCHWv2FAokyadrUunCkpQ",
+      "UCqb1DPiL-LUmpLrI0dDgY_Q",
+      "UCsl2X3lIQuyxcq4ZAnFCX_A",
+      "UCtIj4wfDuEnI7_NVsEWmk2w",
+      "UCuYYZ7-nSI-o1IgHGOdufOw"
+    ],
+    "split_dates": {
+      "training_before": "2026-08-03",
+      "tuning": [
+        "2026-08-03",
+        "2026-09-28"
+      ],
+      "final_test": [
+        "2026-09-28",
+        "2026-11-23"
+      ],
+      "note": "end = last post date - 30 days (single-collection-date rule)"
+    },
+    "collected": [
+      "2026-12-23"
+    ],
+    "leakage_rules": [
+      "Features use only posts published >=7 days before the prediction date",
+      "Follower count used for rate card / most-followed baseline only, never a model input",
+      "Unseen creators (10%, seed 42) excluded from Intel training and calibration",
+      "All validation outcome windows end on/before the final-test start"
+    ]
+  },
+  "influencer_intel": {
+    "later_posts": {
+      "n_posts": 6138,
+      "n_creators": 315,
+      "mae_model": 0.9274,
+      "mae_usual_baseline": 0.9313,
+      "improvement": 0.0039,
+      "improvement_ci95": [
+        -0.0014,
+        0.0098
+      ],
+      "clear_win_vs_usual": false,
+      "coverage_80": 0.7833,
+      "range_width": 2.8347,
+      "baseline_range_width": 3.1377
+    },
+    "unseen_creators": {
+      "n_posts": 582,
+      "n_creators": 32,
+      "mae_model": 0.8867,
+      "mae_usual_baseline": 0.9073,
+      "improvement": 0.0205,
+      "improvement_ci95": [
+        0.0022,
+        0.0391
+      ],
+      "clear_win_vs_usual": true,
+      "coverage_80": 0.7938,
+      "range_width": 2.8758,
+      "baseline_range_width": 3.1377
+    },
+    "baseline_range_log": [
+      -1.3695,
+      1.7683
+    ]
+  },
+  "trend_scout": {
+    "forecast_dates": [
+      "2026-08-03",
+      "2026-08-10",
+      "2026-08-17",
+      "2026-08-24",
+      "2026-08-31"
+    ],
+    "per_date": [
+      {
+        "date": "2026-08-03",
+        "topics_in_pool": 186,
+        "agent_hits_of_10": 3,
+        "last_month_hits_of_10": 0,
+        "agent_top10": [
+          "#subscribe",
+          "#lipstickshade",
+          "#outfitideas",
+          "#cooking",
+          "#dollartree",
+          "#transformation",
+          "#meesho",
+          "#makeupreview",
+          "#drshivangirana",
+          "#explorepage"
+        ]
+      },
+      {
+        "date": "2026-08-10",
+        "topics_in_pool": 180,
+        "agent_hits_of_10": 5,
+        "last_month_hits_of_10": 0,
+        "agent_top10": [
+          "#trendingshorts",
+          "#lipstickshade",
+          "#marathimulgi",
+          "#explorepage",
+          "#wedding",
+          "#makeupreview",
+          "#relatable",
+          "#dayinmylife",
+          "#viralvideo",
+          "#outfit"
+        ]
+      },
+      {
+        "date": "2026-08-17",
+        "topics_in_pool": 175,
+        "agent_hits_of_10": 3,
+        "last_month_hits_of_10": 1,
+        "agent_top10": [
+          "#bridalmakeup",
+          "#wedding",
+          "#short",
+          "#shotrs",
+          "#explorepage",
+          "#cooking",
+          "#rjbincy",
+          "#bollywood",
+          "#blush",
+          "#eyemakeup"
+        ]
+      },
+      {
+        "date": "2026-08-24",
+        "topics_in_pool": 173,
+        "agent_hits_of_10": 4,
+        "last_month_hits_of_10": 0,
+        "agent_top10": [
+          "#bridalmakeup",
+          "#shotrs",
+          "#wedding",
+          "#lipstickswatch",
+          "#short",
+          "#dayinmylife",
+          "#selfimprovement",
+          "#selfcareroutine",
+          "#explorepage",
+          "#nykaa"
+        ]
+      },
+      {
+        "date": "2026-08-31",
+        "topics_in_pool": 173,
+        "agent_hits_of_10": 6,
+        "last_month_hits_of_10": 0,
+        "agent_top10": [
+          "#nykaa",
+          "#lakhneet",
+          "#bridalmakeup",
+          "#hindi",
+          "#motivation",
+          "#drdivyat",
+          "#yoga",
+          "#summer",
+          "#whatieatinaday",
+          "#hack"
+        ]
+      }
+    ],
+    "agent_mean_hits": 4.2,
+    "last_month_mean_hits": 0.2,
+    "random_mean_hits": 2.0
+  },
+  "campaign_auditor": {
+    "draws": 20,
+    "creators_per_draw": 50,
+    "altered_per_draw": 10,
+    "caught_mean_of_10": 4.5,
+    "jump_baseline_mean_of_10": 2.0,
+    "per_draw_caught": [
+      5,
+      7,
+      6,
+      3,
+      6,
+      5,
+      4,
+      3,
+      3,
+      6,
+      4,
+      3,
+      5,
+      6,
+      3,
+      3,
+      6,
+      4,
+      4,
+      4
+    ],
+    "per_draw_jump_baseline": [
+      2,
+      3,
+      3,
+      3,
+      4,
+      2,
+      2,
+      1,
+      0,
+      2,
+      1,
+      2,
+      4,
+      2,
+      1,
+      2,
+      2,
+      1,
+      1,
+      2
+    ],
+    "by_type": {
+      "spike": {
+        "caught_mean": 0.55,
+        "of": 3,
+        "jump_baseline_mean": 0.7
+      },
+      "gap": {
+        "caught_mean": 0.95,
+        "of": 3,
+        "jump_baseline_mean": 0.4
+      },
+      "shift": {
+        "caught_mean": 3.0,
+        "of": 4,
+        "jump_baseline_mean": 0.9
+      }
+    },
+    "histories_truncated_before": "2026-09-28"
+  },
+  "spending_plan": {
+    "plan_dates": [
+      "2026-08-03",
+      "2026-08-10",
+      "2026-08-17",
+      "2026-08-24",
+      "2026-08-31"
+    ],
+    "brief": {
+      "keywords": [
+        "skincare",
+        "beauty"
+      ],
+      "avoid": [
+        "cure"
+      ],
+      "budget": 1000000,
+      "caution": 0.3
+    },
+    "weights": {
+      "trend_w": 0.45,
+      "audit_w": 0.1
+    },
+    "variants": {
+      "full": {
+        "total": 155256132,
+        "per_date": [
+          74682781,
+          19243713,
+          37400447,
+          16160674,
+          7768517
+        ]
+      },
+      "most_followed": {
+        "total": 63168608,
+        "per_date": [
+          13954543,
+          6419884,
+          5039032,
+          33437482,
+          4317667
+        ]
+      },
+      "planner_baseline": {
+        "total": 170459667,
+        "per_date": [
+          75175054,
+          25270238,
+          41395696,
+          23569081,
+          5049598
+        ]
+      },
+      "without_trend": {
+        "total": 153584045,
+        "per_date": [
+          74682781,
+          19243713,
+          37400447,
+          17107912,
+          5149192
+        ]
+      },
+      "without_auditor": {
+        "total": 154112662,
+        "per_date": [
+          74682781,
+          19243713,
+          37400447,
+          16160674,
+          6625047
+        ]
+      },
+      "without_intel": {
+        "total": 166099778,
+        "per_date": [
+          71560022,
+          24253663,
+          41395696,
+          21487373,
+          7403024
+        ]
+      }
+    },
+    "note": "LLM settle excluded (deterministic). Planner baseline = usual views + baseline 80% range, no Trend/Auditor/Intel. No-Intel here uses the appendix baseline range, so its total can differ slightly from tuning_results.json (median range)."
+  },
+  "llm_baseline": {
+    "status": "PENDING \u2014 runs after freeze with an LLM key (llm_baseline.py)",
+    "plan": "200 final-test posts (100 seen + 100 unseen creators, seed 42); prompt gives caption, date and 10 earlier results, never the creator name; publish model name, prompt and all answers.",
+    "prompt": "You predict a creator's next post views. Given the caption, date, and the creator's 10 earlier post view counts (oldest to newest), reply with ONLY one number: log((predicted views + 1) / (usual views + 1)), where usual views is the median of the 10 earlier counts. No other text.\nCaption: {caption}\nDate: {date}\nEarlier views: {earlier}"
+  },
+  "seconds": 75.6
+}

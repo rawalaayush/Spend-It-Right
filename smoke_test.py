@@ -232,6 +232,19 @@ def main():
     g = candidates(posts, creators, date, ["gaming", "technology reviews"],
                    ["violent", "adult"], models, widen)
     print(f"Gaming brief candidates: {len(g)} (diagnostic path, no crash ✓)")
+
+    # Validation results: tuning-only JSON the app tab reads must be sane.
+    import json as _json, os as _os
+    if _os.path.exists("validation_results.json"):
+        v = _json.load(open("validation_results.json"))
+        assert v["window"] == "tuning"
+        assert v["trend_scout"]["agent_mean_hits"] > 2  # beats random
+        assert v["campaign_auditor"]["caught_mean_of_10"] > \
+            v["campaign_auditor"]["jump_baseline_mean_of_10"]
+        assert v["spending_plan"]["variants"]["full"]["total"] > \
+            v["spending_plan"]["variants"]["most_followed"]["total"]
+        assert "PENDING" in v["llm_baseline"]["status"]
+        print("validation_results.json sane (tuning only, baselines present ✓)")
     print("SMOKE TEST PASSED")
 
 

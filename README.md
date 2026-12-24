@@ -48,6 +48,23 @@ the same verdicts live.
 `evaluate.py` = tuning-window scores. `evaluate.py --final` and `backtest.py`
 use the final test window: run only once, after freezing (Day 12).
 
+## Validation (tuning window, vs baselines)
+
+    python validation.py     # ~1-2 min, writes validation_results.json
+
+The app's 📊 Validation tab reads that JSON instantly (no compute on load).
+It reports, on the **tuning window only**: Influencer Intel MAE vs the
+usual-result baseline (later posts + unseen creators, bootstrap CI, 80%
+range coverage/width), Trend Scout top-10 hits vs last-month and random,
+Campaign Auditor planted-problem catch rate vs the jump rule (by type),
+and spending-plan earned views vs most-followed, the planner baseline
+(usual views, no agents) and per-agent ablations — plus data/split/leakage
+notes. Losses are shown, not hidden. **Never tune on the final test
+window**; `evaluate.py --final`, `backtest.py` and the 200-post
+prompted-LLM baseline (`llm_baseline.py --final-after-freeze`, needs an LLM
+key) run once after the Day-12 freeze. Commit `validation_results.json`
+so the deployed tab has data.
+
 ## LLM key (free Gemini recommended)
 
 The app works without a key (rule-based fallback, labelled in the UI), but the
