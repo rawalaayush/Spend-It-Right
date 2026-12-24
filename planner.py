@@ -13,11 +13,14 @@ def _has(text, words):
     return any(re.search(rf"\b{re.escape(w.strip().lower())}\b", text) for w in words if w.strip())
 
 
-def _eligible(posts, creators, date):
-    """Creators with enough usable history, before topic/avoid filtering."""
+def _eligible(posts, creators, date, doubt=None):
+    """Creators with enough usable history, before topic/avoid filtering.
+    Pass a precomputed audit() frame as `doubt` to avoid recomputing it
+    on every candidates()/funnel() call (the app caches it once)."""
     past = posts[posts.date < date]
     followers = creators.set_index("creator_id").followers
-    doubt = audit(past)
+    if doubt is None:
+        doubt = audit(past)
     for cid, g in past.groupby("creator_id"):
         seen = g[g.date <= date - pd.Timedelta(days=7)]
         recent = g[g.date >= date - pd.Timedelta(days=28)]
@@ -26,12 +29,14 @@ def _eligible(posts, creators, date):
         yield cid, g, seen, recent, followers, doubt
 
 
-def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=True, use_audit=True, use_intel=True, base=(0, 0)):
-    past = posts[posts.date < date]
-    hot = set(trends(posts, date).index) if use_trend else set()
+def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=True, use_audit=True, use_intel=True, base=(0, 0), hot_topics=None, doubt_df=None):
+    # hot_topics/doubt_df: optional precomputed trends()/audit() results.
+    # Callers that alter posts (backtest) must NOT pass them.
+    hot = set(hot_topics) if (use_trend and hot_topics is not None) else \
+        set(trends(posts, date).index) if use_trend else set()
     meta = creators.set_index("creator_id")
     rows = []
-    for cid, g, seen, recent, followers, doubt in _eligible(posts, creators, date):
+    for cid, g, seen, recent, followers, doubt in _eligible(posts, creators, date, doubt_df):
         tail = g.caption.tail(20)
         if not fits(" ".join(tail), keywords, avoid):
             continue
@@ -57,13 +62,13 @@ def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=
     return c
 
 
-def funnel(posts, creators, date, keywords, avoid, budget):
+def funnel(posts, creators, date, keywords, avoid, budget, doubt_df=None):
     """Why a brief produced few/no candidates: counts at each filter stage."""
     counts = {"Creators in data": int(creators.creator_id.nunique())}
     stage = dict.fromkeys(
         ["Enough history + posted in last 28 days", "Match a brief topic",
          "Pass the avoid list", "Affordable (one post ≤ 35% of budget)"], 0)
-    for cid, g, seen, recent, followers, doubt in _eligible(posts, creators, date):
+    for cid, g, seen, recent, followers, doubt in _eligible(posts, creators, date, doubt_df):
         stage["Enough history + posted in last 28 days"] += 1
         text = " ".join(g.caption.tail(20)).lower()
         if not _has(text, keywords):

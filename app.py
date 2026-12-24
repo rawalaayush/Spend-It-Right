@@ -1,7 +1,7 @@
 import os, time, numpy as np, pandas as pd, streamlit as st
 import altair as alt
 import llm
-from agents import trends, CONCERN_MEANING
+from agents import trends, audit, CONCERN_MEANING
 from core import load, train_intel
 from planner import candidates, plan, funnel, constraint_check
 
@@ -62,34 +62,65 @@ def label(x):
     return str(name) if name else x.creator_id[:12] + "…"
 
 
+# Each expensive stage is cached separately and computed ONCE per app
+# process, however many reruns/chat messages/ablations follow. Previously
+# trends() ran in candidates() AND again for the Agents tab, and audit()
+# ran inside every candidates()/funnel()/ablation call.
 @st.cache_resource
-def setup():
+def load_data():
     posts, creators = load()
-    date = posts.date.max() + pd.Timedelta(days=1)
-    return posts, creators, date, train_intel(posts, date - pd.Timedelta(days=7))
+    return posts, creators, posts.date.max() + pd.Timedelta(days=1)
 
 
-@st.cache_data(show_spinner="Asking the agents")
+@st.cache_resource
+def trained():
+    posts, _, date = load_data()
+    return train_intel(posts, date - pd.Timedelta(days=7))
+
+
+@st.cache_resource
+def agent_outputs():
+    posts, _, date = load_data()
+    return trends(posts, date), audit(posts[posts.date < date])
+
+
+def setup():
+    posts, creators, date = load_data()
+    return posts, creators, date, trained()
+
+
+@st.cache_data(show_spinner=False)
 def get_candidates(keywords, avoid):
-    posts, creators, date, (m, w) = setup()
-    return candidates(posts, creators, date, list(keywords), list(avoid), m, w)
+    posts, creators, date = load_data()
+    m, w = trained()
+    tr, doubt = agent_outputs()
+    return candidates(posts, creators, date, list(keywords), list(avoid), m, w,
+                      hot_topics=list(tr.index), doubt_df=doubt)
 
 
-@st.cache_data(show_spinner="Trend Scout is forecasting")
 def get_trends():
-    posts, creators, date, _ = setup()
-    return trends(posts, date)
+    return agent_outputs()[0]
 
 
-def run(cfg):
+def run(cfg, status=None):
     start = time.time()
+    say = (lambda t: status.write(t)) if status is not None else (lambda t: None)
+    say("📂 Loading creator data…")
+    load_data()
+    say("🔮 Influencer Intel: training the view-prediction model (first run only)…")
+    trained()
+    say("📈 Trend Scout + 🛡️ Campaign Auditor: forecasting topics, checking histories…")
+    agent_outputs()
+    say("🧾 Scoring creators against your brief…")
     c = get_candidates(tuple(cfg["keywords"]), tuple(cfg["avoid"]))
     if len(c):
         c = c[~c.creator_id.isin(cfg["exclude"])]
     if not len(c):
         return None
     clash = c[c.hot.map(bool) & (c.doubt > .8)].nlargest(10, "expected")
+    say(f"⚖️ Settling {len(clash)} agent disagreement(s) ({llm.status()['label']})…")
     dec = llm.settle(clash[["creator_id", "hot", "concern", "doubt"]].to_dict("records"))
+    say("💰 Planner: splitting the budget under the brief's limits…")
     p = plan(c, cfg["budget"], cfg["risk"], dec)
     if p is None:
         return None
@@ -172,15 +203,20 @@ if not s.get("go"):
         with col.container(border=True):
             st.subheader(title); st.write(text)
     st.info("Write your brief in the sidebar, then press **Make plan**. A planner combines the three "
-            "agents, settles disagreements, and splits the budget under the brief's limits.")
+            "agents, settles disagreements, and splits the budget under the brief's limits. "
+            "The first plan trains the models and shows each stage; after that, plans are cached and fast.")
     st.stop()
 
-with st.spinner("The agents are working. The first run can take a few minutes."):
-    res = run(s.cfg)
+with st.status("Asking the agents… (first plan trains the models; later plans are cached)",
+               expanded=True) as status:
+    res = run(s.cfg, status)
+    status.update(label="Plan ready" if res is not None else "No valid plan for this brief",
+                  state="complete" if res is not None else "error", expanded=False)
 
 if res is None:
     posts, creators, date, _ = setup()
-    counts, nearest = funnel(posts, creators, date, s.cfg["keywords"], s.cfg["avoid"], s.cfg["budget"])
+    counts, nearest = funnel(posts, creators, date, s.cfg["keywords"], s.cfg["avoid"],
+                             s.cfg["budget"], doubt_df=agent_outputs()[1])
     st.warning("No valid plan for this brief — here is exactly where creators dropped out:")
     st.dataframe(pd.DataFrame({"Stage": list(counts), "Creators left": list(counts.values())}),
                  hide_index=True, width="stretch")
@@ -366,8 +402,9 @@ with t5:
                              ("Without Campaign Auditor", dict(use_audit=False)),
                              ("Without Influencer Intel (usual views only)",
                               dict(use_intel=False, base=base_range))]:
+                tr, doubt = agent_outputs()
                 cc = candidates(posts, creators, date, s.cfg["keywords"], s.cfg["avoid"],
-                                mod, wid, **kw)
+                                mod, wid, hot_topics=list(tr.index), doubt_df=doubt, **kw)
                 cc = cc[~cc.creator_id.isin(s.cfg["exclude"])] if len(cc) else cc
                 pp = plan(cc, s.cfg["budget"], s.cfg["risk"]) if len(cc) else None
                 rows.append({"Plan": name,

@@ -61,7 +61,7 @@ def _gemini(key, model, system, text):
         json={"systemInstruction": {"parts": [{"text": system}]},
               "contents": [{"role": "user", "parts": [{"text": text}]}],
               "generationConfig": {"maxOutputTokens": 1200, "temperature": 0.2}},
-        timeout=60)
+        timeout=30)
     r.raise_for_status()
     d = r.json()
     u = d.get("usageMetadata", {})
@@ -79,7 +79,7 @@ def _groq(key, model, system, text):
         json={"model": model, "max_tokens": 1200, "temperature": 0.2,
               "messages": [{"role": "system", "content": system},
                            {"role": "user", "content": text}]},
-        timeout=60)
+        timeout=30)
     r.raise_for_status()
     d = r.json()
     u = d.get("usage", {})
@@ -90,7 +90,7 @@ def _groq(key, model, system, text):
 
 def _anthropic(key, model, system, text):
     import anthropic  # lazy: app must run even if this package is absent
-    m = anthropic.Anthropic(api_key=key).messages.create(
+    m = anthropic.Anthropic(timeout=30, api_key=key).messages.create(
         model=model, max_tokens=1200, system=system,
         messages=[{"role": "user", "content": text}])
     usage["input"] += m.usage.input_tokens
