@@ -1,0 +1,18 @@
+{
+ "collected": "2026-12-25",
+ "source": "YouTube Data API v3 (official, via connector)",
+ "queries_per_topic": 4,
+ "topics": {
+  "gaming": 65,
+  "tech": 65,
+  "fitness": 65,
+  "cooking": 65,
+  "fashion": 65,
+  "travel": 65
+ },
+ "new_creators": 390,
+ "new_posts": 54795,
+ "quota_units_used": 4675,
+ "licence_note": "Public metadata only; creator data used for challenge per brief.",
+ "gaps": "Latest up to 150 uploads per channel; views are collection-date totals."
+}

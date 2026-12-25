@@ -3,78 +3,118 @@
   "disclaimer": "Tuning window only \u2014 final test is run once after freezing (Day 12). Do not report these as final-test scores.",
   "generated_by": "validation.py",
   "data": {
-    "creators": 380,
-    "posts": 98475,
+    "creators": 770,
+    "posts": 153051,
     "posts_date_range": [
       "2009-04-14",
-      "2026-12-23"
+      "2026-12-25"
     ],
-    "creators_with_40plus_posts": 380,
-    "creators_spanning_12plus_months": 380,
+    "creators_with_40plus_posts": 770,
+    "creators_spanning_12plus_months": 562,
     "price_bands_present": {
-      "\u20b95,000": 32,
-      "\u20b912,000": 50,
-      "\u20b940,000": 115,
-      "\u20b91,20,000": 101,
-      "\u20b93,00,000": 82
+      "\u20b95,000": 101,
+      "\u20b912,000": 131,
+      "\u20b940,000": 196,
+      "\u20b91,20,000": 181,
+      "\u20b93,00,000": 161
     },
     "result_measure": "views",
     "seed": 42,
-    "unseen_creators": 38,
+    "unseen_creators": 77,
     "unseen_creator_ids": [
-      "UC2VPWMcQ1bQZfusob9TjdGg",
-      "UC34ylGWW_TwXs5RZuO309xA",
+      "UC1r3uo9JqBK0zFIWjHffD-A",
+      "UC2aX2oIi2TRzXlzbfbSy_dA",
+      "UC2gZh8iGgLI7xLkxaoMkKSg",
       "UC365X-mldX-QPsxmIwyq2_Q",
-      "UC3YCsXJjxUY-nTbmQVQ3nSg",
-      "UC3b2Lh05RWeUklYNXYOdhpQ",
-      "UC4jbIZiyl9OUq4YpzQDOS9w",
-      "UC7yxrhquijWDoH0EsrinGWQ",
-      "UC8iJjhq3c1K1Mc-jpl51EKg",
-      "UCBDWmpOas4NJMj2ugGKRCzw",
-      "UCKRpf_HZfpLwxuIgyeYnsVw",
-      "UCMVLgVcixX2_gm7Hs49XY_g",
-      "UCMpQ40ncZxXcY4OPT7V9hwQ",
-      "UCN09OLhkvK3cdzkp7bPzQSA",
-      "UCOh1MqlmH0fKVVyfAWHONMQ",
-      "UCPCPWj_qJKNTv-eb04tAAIg",
-      "UCPN5Lw9-2jOcLgjW2aUHr7Q",
+      "UC3B7G2FOvomZ9a9bD-l8W9Q",
+      "UC3DGXzx0Ji2yrcIHQhpUgTg",
+      "UC3dumTiZ4CY6VHWFi4Lv2Dg",
+      "UC55IHZyDMn-PGnDELL3b0Sw",
+      "UC5mkJ50r2jfwbNgirbvcJlw",
+      "UC6wHGjpynHruVFTN2yLQBgA",
+      "UC7imP-cJhytGgRFC0HvayVQ",
+      "UC8c-N2BdQWm6cz5VV9e7cNw",
+      "UC8y9OB-BT09f9P7lwaKKSgQ",
+      "UC92EFrsOrH7oCyTjV5gG4bw",
+      "UC97oerjWs4Wmq3PL7SRN1tw",
+      "UCBOhd2V4z2wZmIzLJpJR72Q",
+      "UCEifMJBoD_dJA5aozpH2GQA",
+      "UCIpnAD8s6m4db87-1xI4fWg",
+      "UCJN3l7nQwqQIF2_RHfPxveg",
+      "UCJyna_tY0L4FX49ofpjwg2A",
+      "UCKdBtXW9UwpxoVxI8u9VS0w",
+      "UCL-wnIhafTO32r35_qKSz6w",
+      "UCLYb-QF2ccAgfW9ln9Ch1Qg",
+      "UCMDPvpD-R1_isb1o0ua15ig",
+      "UCMWKZSZckQwUqS-f8DEbfkw",
+      "UCNjOy7pjyYIdvndaW9q-Kyg",
+      "UCO8nxUN2Jg0PxJtkwVv6FHg",
+      "UCOVpjGnVv0U9qA5XA-JlF7w",
+      "UCP9BCzI_Ln12GmpXGtJ2A5w",
+      "UCPBJtxTR45ya4IHjTZIN0pQ",
+      "UCPJaqtjWUiLvuTF38gxy9vQ",
+      "UCP_hsjEKYt9P2SwFUeOWlZg",
+      "UCR57V9viy0HHaqiKyLjuoCQ",
+      "UCRKHnsF1BqhzWXeYfnukZCw",
       "UCRTiAVR_Z06ntmKKouMEZUQ",
-      "UCRz5d0OCdFaNMoZylLF56qA",
-      "UCS3yfq88v2rCGkLYXpDRgaA",
-      "UCVaSUu1B_Y4R2rFLUpvRmlA",
-      "UCWjrE-uy_lHS1vGMaH4rtsw",
-      "UC_WFZwKndr-jzIvKo1m-NyQ",
-      "UCb4l6L58yYFDhQbaFC0fPWQ",
-      "UCdIcBFMjmSqUC68yPtGmJ0Q",
-      "UCg054lONYIKZfOECmPBL9iA",
-      "UCh7sFvTDwhy0ysjEqbVdABQ",
-      "UChT6mgGZRsEE1qGv9QWbEYA",
-      "UCht20FQcvP8KATxdKAxJL8A",
+      "UCRZbboPSYmCXDEsWQS5jJ1A",
+      "UCRzy9Jfy7oHHWPcuTvtHMSA",
+      "UCS1Ecq6MpEr1yJ3Jdj8a2kg",
+      "UCS7RlbqGC4pvvS4PEQclO-w",
+      "UCSF3dKQKL94GmzhY9YPyYWA",
+      "UCTjZ7H7qQHLbqDd3tKCmZWw",
+      "UCUUlw3anBIkbW9W44Y-eURw",
+      "UCV8pA1qlBQDJgJEJfkjWv7Q",
+      "UC_PIgDTO1arF9kgv6x7CPPw",
+      "UC_uNrc1-91rApzSsgW3WrRQ",
+      "UCa0mvEYxizYm-xtFm5cbL6Q",
+      "UCbuj4kbjP05NLiWUbpSuBPw",
+      "UCdQgkA195GHjNr3b0eW5aHg",
+      "UCdcB1fFY7GA-gduJlrnJi4A",
+      "UCe0cFYrq-LM-xrP7ldfVlhA",
+      "UCe4bubvNWxeD_Tjj6PpVBDA",
+      "UCebgEwopnFFQGCydFKSSccQ",
+      "UCfpG70-Tt3-SC6NI_4iPczA",
+      "UCggOn6GoVyj753c0qfaL5CA",
+      "UCglXlpWjIi95auM3umWWLdw",
+      "UCi2Nfa9f36-jIOC3z7yZaYw",
+      "UCiFJKnPvS_MYRlbgxMyGSPQ",
+      "UCiP0JaixEYH3R1uYUP80kRQ",
+      "UCiRjt5RgPw3IdV9h1GmDs6g",
+      "UCiu0bFPQZtLWhYW5qQ7sZkA",
       "UCk7xJOWJEVR_oXsbdDQpq5A",
-      "UCkg52KfuD8Evhr8LgTE3ujg",
+      "UClQ_l-dSQGU7hhEZCj0toIA",
+      "UCldmsv_hlJZVY8BjMoU3v2g",
+      "UCltuKUCkE82ojAtPJy9rFQA",
+      "UCmA5vZTzv8WuymjhM5EOWSg",
       "UCmNSSliNq-oP91tkOuvS6dw",
-      "UCn-Z-bMAkRUXdeJ0GY0r5gA",
-      "UCn46Xx7227_tU_t8RPi0zpQ",
-      "UCnvCHWv2FAokyadrUunCkpQ",
-      "UCqb1DPiL-LUmpLrI0dDgY_Q",
-      "UCsl2X3lIQuyxcq4ZAnFCX_A",
-      "UCtIj4wfDuEnI7_NVsEWmk2w",
-      "UCuYYZ7-nSI-o1IgHGOdufOw"
+      "UCnZC4bBrLe5rqAkrkOul-ig",
+      "UCpUts22VGxghvKCLF8vbgBw",
+      "UCqzblUGxoqsioD5vzQUR_YA",
+      "UCr87a4OKGODIyGBh7Tc1k-Q",
+      "UCspSChN2Kaqrg4PWSaE-j7g",
+      "UCspWh8vajPO6LCaEPfzmRzQ",
+      "UCt6sPpUhCf8kn1nMGjSPCkg",
+      "UCuxCUEvrTbrQPWN9sDiOcyA",
+      "UCvwe2rdKvvTTg16ozFLDSCw",
+      "UCwhDBGMmPSGqiJl-OTMWyzQ",
+      "UCwomEDk1meZD0MPnQtLsb8w"
     ],
     "split_dates": {
-      "training_before": "2026-08-03",
+      "training_before": "2026-08-05",
       "tuning": [
-        "2026-08-03",
-        "2026-09-28"
+        "2026-08-05",
+        "2026-09-30"
       ],
       "final_test": [
-        "2026-09-28",
-        "2026-11-23"
+        "2026-09-30",
+        "2026-11-25"
       ],
       "note": "end = last post date - 30 days (single-collection-date rule)"
     },
     "collected": [
-      "2026-12-23"
+      "2026-12-23",
+      "2026-12-25"
     ],
     "leakage_rules": [
       "Features use only posts published >=7 days before the prediction date",
@@ -85,222 +125,222 @@
   },
   "influencer_intel": {
     "later_posts": {
-      "n_posts": 6138,
-      "n_creators": 315,
-      "mae_model": 0.9054,
-      "mae_usual_baseline": 0.9313,
-      "improvement": 0.0259,
+      "n_posts": 12134,
+      "n_creators": 584,
+      "mae_model": 0.943,
+      "mae_usual_baseline": 0.963,
+      "improvement": 0.02,
       "improvement_ci95": [
-        0.0159,
-        0.0369
+        0.0135,
+        0.0273
       ],
       "clear_win_vs_usual": true,
-      "coverage_80": 0.7879,
-      "range_width": 2.7888,
-      "baseline_range_width": 3.1377
+      "coverage_80": 0.7933,
+      "range_width": 2.9504,
+      "baseline_range_width": 3.1514
     },
     "unseen_creators": {
-      "n_posts": 582,
-      "n_creators": 32,
-      "mae_model": 0.8501,
-      "mae_usual_baseline": 0.9073,
-      "improvement": 0.0571,
+      "n_posts": 1536,
+      "n_creators": 69,
+      "mae_model": 0.969,
+      "mae_usual_baseline": 1.0081,
+      "improvement": 0.0391,
       "improvement_ci95": [
-        0.0225,
-        0.098
+        0.0149,
+        0.0643
       ],
       "clear_win_vs_usual": true,
-      "coverage_80": 0.7921,
-      "range_width": 2.7145,
-      "baseline_range_width": 3.1377
+      "coverage_80": 0.8047,
+      "range_width": 3.0654,
+      "baseline_range_width": 3.1514
     },
     "baseline_range_log": [
-      -1.3695,
-      1.7683
+      -1.381,
+      1.7704
     ],
     "variant": "caption_profile",
     "features": "history + target-caption stats/TF-IDF SVD + creator recent-caption profile (planner feeds profile as proxy for the unknown future caption); TF-IDF/SVD fitted only on training-window captions of seen creators. Variant comparison: caption_experiment.py / caption_experiment_results.json"
   },
   "trend_scout": {
     "forecast_dates": [
-      "2026-08-03",
-      "2026-08-10",
-      "2026-08-17",
-      "2026-08-24",
-      "2026-08-31"
+      "2026-08-05",
+      "2026-08-12",
+      "2026-08-19",
+      "2026-08-26",
+      "2026-09-02"
     ],
     "per_date": [
       {
-        "date": "2026-08-03",
-        "topics_in_pool": 186,
-        "agent_hits_of_10": 3,
-        "last_month_hits_of_10": 0,
-        "agent_top10": [
-          "#subscribe",
-          "#lipstickshade",
-          "#outfitideas",
-          "#cooking",
-          "#dollartree",
-          "#transformation",
-          "#meesho",
-          "#makeupreview",
-          "#drshivangirana",
-          "#explorepage"
-        ]
-      },
-      {
-        "date": "2026-08-10",
-        "topics_in_pool": 180,
+        "date": "2026-08-05",
+        "topics_in_pool": 454,
         "agent_hits_of_10": 5,
-        "last_month_hits_of_10": 0,
+        "last_month_hits_of_10": 3,
         "agent_top10": [
-          "#trendingshorts",
-          "#lipstickshade",
-          "#marathimulgi",
-          "#explorepage",
-          "#wedding",
-          "#makeupreview",
-          "#relatable",
-          "#dayinmylife",
-          "#viralvideo",
-          "#outfit"
+          "#gta",
+          "#bollywood",
+          "#hairgrowth",
+          "#amazon",
+          "#shortsviral",
+          "#transformation",
+          "#dollartree",
+          "#bodybuilding",
+          "#sunscreen",
+          "#skincaretips"
         ]
       },
       {
-        "date": "2026-08-17",
-        "topics_in_pool": 175,
-        "agent_hits_of_10": 3,
+        "date": "2026-08-12",
+        "topics_in_pool": 467,
+        "agent_hits_of_10": 7,
+        "last_month_hits_of_10": 3,
+        "agent_top10": [
+          "#car",
+          "#eyemakeup",
+          "#camera",
+          "#dayinmylife",
+          "#workout",
+          "#bridalmakeup",
+          "#wedding",
+          "#camping",
+          "#nature",
+          "#review"
+        ]
+      },
+      {
+        "date": "2026-08-19",
+        "topics_in_pool": 464,
+        "agent_hits_of_10": 6,
+        "last_month_hits_of_10": 2,
+        "agent_top10": [
+          "#car",
+          "#wedding",
+          "#dayinmylife",
+          "#studyvlog",
+          "#gym",
+          "#nature",
+          "#summer",
+          "#freefire",
+          "#youtube",
+          "#dailyvlog"
+        ]
+      },
+      {
+        "date": "2026-08-26",
+        "topics_in_pool": 470,
+        "agent_hits_of_10": 7,
         "last_month_hits_of_10": 1,
         "agent_top10": [
           "#bridalmakeup",
-          "#wedding",
-          "#short",
-          "#shotrs",
-          "#explorepage",
-          "#cooking",
-          "#rjbincy",
-          "#bollywood",
-          "#blush",
-          "#eyemakeup"
-        ]
-      },
-      {
-        "date": "2026-08-24",
-        "topics_in_pool": 173,
-        "agent_hits_of_10": 4,
-        "last_month_hits_of_10": 0,
-        "agent_top10": [
-          "#bridalmakeup",
-          "#shotrs",
-          "#wedding",
-          "#lipstickswatch",
-          "#short",
           "#dayinmylife",
-          "#selfimprovement",
-          "#selfcareroutine",
-          "#explorepage",
-          "#nykaa"
+          "#car",
+          "#vlogs",
+          "#gym",
+          "#bridalmakeupartist",
+          "#dailyvlog",
+          "#minecraft",
+          "#summer",
+          "#transition"
         ]
       },
       {
-        "date": "2026-08-31",
-        "topics_in_pool": 173,
+        "date": "2026-09-02",
+        "topics_in_pool": 454,
         "agent_hits_of_10": 6,
-        "last_month_hits_of_10": 0,
+        "last_month_hits_of_10": 2,
         "agent_top10": [
-          "#nykaa",
-          "#lakhneet",
-          "#bridalmakeup",
-          "#hindi",
-          "#motivation",
-          "#drdivyat",
           "#yoga",
+          "#nykaa",
           "#summer",
-          "#whatieatinaday",
-          "#hack"
+          "#dayinmylife",
+          "#gym",
+          "#motivation",
+          "#foryou",
+          "#shortsvideo",
+          "#bridalmakeup",
+          "#shopping"
         ]
       }
     ],
-    "agent_mean_hits": 4.2,
-    "last_month_mean_hits": 0.2,
+    "agent_mean_hits": 6.2,
+    "last_month_mean_hits": 2.2,
     "random_mean_hits": 2.0
   },
   "campaign_auditor": {
     "draws": 20,
     "creators_per_draw": 50,
     "altered_per_draw": 10,
-    "caught_mean_of_10": 4.5,
-    "jump_baseline_mean_of_10": 2.0,
+    "caught_mean_of_10": 4.7,
+    "jump_baseline_mean_of_10": 2.3,
     "per_draw_caught": [
+      4,
+      6,
+      4,
+      5,
+      3,
+      4,
+      4,
       5,
       7,
       6,
-      3,
       6,
       5,
-      4,
-      3,
-      3,
-      6,
-      4,
-      3,
       5,
-      6,
-      3,
-      3,
-      6,
       4,
+      5,
+      3,
       4,
+      5,
+      5,
       4
     ],
     "per_draw_jump_baseline": [
-      2,
       3,
       3,
       3,
-      4,
-      2,
-      2,
-      1,
       0,
-      2,
+      1,
       1,
       2,
+      1,
+      5,
+      3,
+      3,
+      3,
       4,
       2,
+      3,
+      3,
+      1,
       1,
       2,
-      2,
-      1,
-      1,
       2
     ],
     "by_type": {
       "spike": {
         "caught_mean": 0.55,
         "of": 3,
-        "jump_baseline_mean": 0.7
+        "jump_baseline_mean": 0.95
       },
       "gap": {
-        "caught_mean": 0.95,
+        "caught_mean": 0.75,
         "of": 3,
-        "jump_baseline_mean": 0.4
+        "jump_baseline_mean": 0.3
       },
       "shift": {
-        "caught_mean": 3.0,
+        "caught_mean": 3.4,
         "of": 4,
-        "jump_baseline_mean": 0.9
+        "jump_baseline_mean": 1.05
       }
     },
-    "histories_truncated_before": "2026-09-28"
+    "histories_truncated_before": "2026-09-30"
   },
   "spending_plan": {
     "plan_dates": [
-      "2026-08-03",
-      "2026-08-10",
-      "2026-08-17",
-      "2026-08-24",
-      "2026-08-31"
+      "2026-08-05",
+      "2026-08-12",
+      "2026-08-19",
+      "2026-08-26",
+      "2026-09-02"
     ],
     "brief": {
       "keywords": [
@@ -314,68 +354,68 @@
       "caution": 0.3
     },
     "weights": {
-      "trend_w": 0.45,
-      "audit_w": 0.1
+      "trend_w": 0.6,
+      "audit_w": 0.05
     },
     "variants": {
       "full": {
-        "total": 155616199,
+        "total": 154014012,
         "per_date": [
-          74765591,
-          19871110,
-          39511269,
-          16160674,
-          5307555
+          38900875,
+          17468342,
+          42145197,
+          40403293,
+          15096305
         ]
       },
       "most_followed": {
-        "total": 63168608,
+        "total": 50720291,
         "per_date": [
-          13954543,
-          6419884,
-          5039032,
-          33437482,
-          4317667
+          6740436,
+          4329421,
+          5530943,
+          30359096,
+          3760395
         ]
       },
       "planner_baseline": {
-        "total": 170459667,
+        "total": 145346335,
         "per_date": [
-          75175054,
-          25270238,
-          41395696,
-          23569081,
-          5049598
+          44490714,
+          18862950,
+          42899531,
+          23078950,
+          16014190
         ]
       },
       "without_trend": {
-        "total": 155616199,
+        "total": 147785991,
         "per_date": [
-          74765591,
-          19871110,
-          39511269,
-          16160674,
-          5307555
+          38900875,
+          17468342,
+          42145197,
+          40403293,
+          8868284
         ]
       },
       "without_auditor": {
-        "total": 157247059,
+        "total": 163672892,
         "per_date": [
-          74765591,
-          19871110,
-          41142129,
-          16160674,
-          5307555
+          38900875,
+          17468342,
+          42145197,
+          50062173,
+          15096305
         ]
       },
       "without_intel": {
-        "total": 166099778,
+        "total": 142284196,
         "per_date": [
-          71560022,
-          24253663,
-          41395696,
-          21487373,
-          7403024
+          44490714,
+          16151473,
+          42899531,
+          22919169,
+          15823309
         ]
       }
     },
@@ -386,5 +426,5 @@
     "plan": "200 final-test posts (100 seen + 100 unseen creators, seed 42); prompt gives caption, date and 10 earlier results, never the creator name; publish model name, prompt and all answers.",
     "prompt": "You predict a creator's next post views. Given the caption, date, and the creator's 10 earlier post view counts (oldest to newest), reply with ONLY one number: log((predicted views + 1) / (usual views + 1)), where usual views is the median of the 10 earlier counts. No other text.\nCaption: {caption}\nDate: {date}\nEarlier views: {earlier}"
   },
-  "seconds": 180.0
+  "seconds": 256.0
 }

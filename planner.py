@@ -14,8 +14,8 @@ price = lambda followers: next(p for limit, p in PRICES if followers < limit)
 # tune_weights.py / tuning_results.json; never the final test window).
 # Trend: value boost = TREND_W x forecast growth (capped at +100% growth).
 # Auditor: expected views discounted by AUDIT_W x (0.5 + caution) x doubt^2.
-TREND_W = 0.45
-AUDIT_W = 0.10
+TREND_W = 0.6   # re-tuned 2026-12-25 on multi-topic data (tuning grid)
+AUDIT_W = 0.05  # best grid cell with both agents active: 154.0M earned
 
 
 def _has(text, words):

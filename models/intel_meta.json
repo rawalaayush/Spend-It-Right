@@ -94,11 +94,11 @@
   "prof_svd22",
   "prof_svd23"
  ],
- "upto": "2026-12-17",
- "posts_rows": 98475,
- "posts_max_date": "2026-12-23",
- "creators": 380,
+ "upto": "2026-12-19",
+ "posts_rows": 153051,
+ "posts_max_date": "2026-12-25",
+ "creators": 770,
  "seed": 42,
- "widen": 0.09574496967166864,
+ "widen": 0.12625901169927176,
  "lightgbm": "4.7.0"
 }

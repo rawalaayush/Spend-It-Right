@@ -45,17 +45,19 @@ per plan are shown in the app footer.
 
 ## Data
 
-- 380 YouTube creators, 98,475 posts (2009-04-14 to 2026-12-23), every
-  creator with 40+ posts spanning 12+ months, all five price bands
-  covered (32 / 50 / 115 / 101 / 82 creators).
-- Collected 2026-12-23 via the YouTube Data API v3 (public channel/video
-  metadata, skincare/beauty-leaning queries) with `collect_youtube.py`.
-  Creator names were backfilled 2026-12-25 from each channel's public RSS
-  feed; follower counts are the original 2026-12-23 snapshot.
+- 770 YouTube creators, 153,051 posts (2009-04-14 to 2026-12-25), every
+  creator with 40+ posts, 562 spanning 12+ months, all five price bands
+  covered (101 / 131 / 196 / 181 / 161 creators).
+- Collected 2026-12-23 (skincare/beauty, 380 creators) and 2026-12-25
+  (gaming, tech, fitness, cooking, fashion, travel — 65 new creators
+  each, 390 total) via the official YouTube Data API v3 (public
+  channel/video metadata; ~4,675 quota units for the second run).
+  Provenance: `data/provenance.json`. Names/handles from the API/RSS.
 - Creator data is used only for this challenge. No creators were
   contacted; no sensitive attributes are inferred.
-- Known gaps: skincare/beauty-leaning coverage — gaming/tech/fitness
-  creators are under-covered in this snapshot. Topic matching therefore
+- Coverage now spans skincare/beauty, gaming, tech, fitness, cooking,
+  fashion and travel; niches outside these are still under-covered.
+  Topic matching therefore
   widens in disclosed tiers (`topics.py`): exact brief words → topic
   synonyms (fitness → gym/workout/yoga) → related topics, only as far as
   needed for a workable pool, with the exact-match count shown on screen
@@ -75,8 +77,8 @@ per plan are shown in the app footer.
   cannot do this (latest ~15 posts/channel, no 40-post/12-month
   history), and scraping YouTube would break the brief's rules, so
   neither is used for collection.
-- Splits (seed 42): training before 2026-08-03, tuning 2026-08-03 to
-  2026-09-28, final test 2026-09-28 to 2026-11-23; 38 creators (10%)
+- Splits (seed 42): training before 2026-08-05, tuning 2026-08-05 to
+  2026-09-30, final test 2026-09-30 to 2026-11-25; 77 creators (10%)
   held out as unseen. Features use only posts published ≥7 days before
   the prediction date; follower count is used for the rate card and the
   most-followed baseline only, never as a model input.
@@ -88,17 +90,19 @@ after freezing — it was never used for tuning.
 
 | Agent | Result | Baseline |
 |---|---|---|
-| Influencer Intel (later posts) | MAE **0.9054** | usual-result 0.9313 — clear win, CI [0.0159, 0.0369] |
-| Influencer Intel (unseen creators) | MAE **0.8501** | usual-result 0.9073 — clear win, CI [0.0225, 0.0980] |
-| Intel 80% range | coverage 78.8% / 79.2%, width 2.79 / 2.71 | baseline width 3.14 |
-| Trend Scout | **4.2/10** top-10 hits | last-month 0.2/10, random 2/10 |
-| Campaign Auditor | **4.5/10** planted problems caught | jump rule 2.0/10 |
-| Spending plan (5 tuning dates) | **15.56 Cr** earned views | most-followed 6.32 Cr, planner baseline 17.05 Cr |
+| Influencer Intel (later posts) | MAE **0.943** | usual-result 0.963 — clear win, CI [0.0135, 0.0273] |
+| Influencer Intel (unseen creators) | MAE **0.969** | usual-result 1.008 — clear win, CI [0.0149, 0.0643] |
+| Intel 80% range | coverage 79.3% / 80.5%, width 2.95 / 3.07 | baseline width 3.15 |
+| Trend Scout | **6.2/10** top-10 hits | last-month 2.2/10, random 2/10 |
+| Campaign Auditor | **4.7/10** planted problems caught | jump rule 2.3/10 |
+| Spending plan (5 tuning dates) | **15.40 Cr** earned views | most-followed 5.07 Cr, planner baseline 14.53 Cr |
 
-Honest limitations, reported not hidden: the spending plan beats the
-most-followed baseline by ~146% but trails the simple planner baseline
-(usual views, no agents) by ~9% on the tuning dates, largely due to
-viral outliers; the Auditor catches topic shifts well (3.0/4) but spikes
+Honest limitations, reported not hidden: on multi-topic data the
+spending plan now beats both most-followed (~3x) and the simple planner
+baseline (+6%) on tuning dates, but absolute Intel MAE rose vs the
+skincare-only snapshot (harder, more varied creators) while still
+clearly beating the usual-result baseline; the Auditor catches topic
+shifts well (3.4/4) but spikes
 poorly (0.55/3) and is below the 6/10 full-marks bar; auditor doubt is a
 percentile rank, so some creators always score high — raw evidence is
 shown alongside. The 200-post prompted-LLM baseline

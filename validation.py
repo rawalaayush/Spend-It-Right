@@ -134,7 +134,8 @@ def alter(posts50, altered_ids, all_posts, rng):
 def auditor_validation(posts, test):
     hist = posts[posts.date < test]           # truncate: no final-test leakage
     rng = np.random.default_rng(SEED)
-    ids_all = hist.creator_id.unique()
+    counts = hist.groupby("creator_id").size()
+    ids_all = counts[counts >= 20].index.values  # need history to alter/audit
     caught, base, by_type, base_by_type = [], [], {}, {}
     for draw in range(20):
         ids = rng.choice(ids_all, 50, replace=False)

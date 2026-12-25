@@ -1,145 +1,100 @@
 {
-  "method": "Weekly plan dates in tuning window; 28d earned window ends before final-test start; model retrained per date on data available then; LLM settle excluded.",
-  "tuning_window": [
-    "2026-08-03",
-    "2026-09-28"
+ "method": "Weekly plan dates in tuning window; 28d earned window ends before final-test start; model retrained per date on data available then; LLM settle excluded.",
+ "tuning_window": [
+  "2026-08-05",
+  "2026-09-30"
+ ],
+ "plan_dates": [
+  "2026-08-05",
+  "2026-08-12",
+  "2026-08-19",
+  "2026-08-26",
+  "2026-09-02"
+ ],
+ "brief": {
+  "keywords": [
+   "skincare",
+   "beauty"
   ],
-  "plan_dates": [
-    "2026-08-03",
-    "2026-08-10",
-    "2026-08-17",
-    "2026-08-24",
-    "2026-08-31"
+  "avoid": [
+   "cure"
   ],
-  "brief": {
-    "keywords": [
-      "skincare",
-      "beauty"
-    ],
-    "avoid": [
-      "cure"
-    ],
-    "budget": 1000000,
-    "caution": 0.3
-  },
-  "chosen_weights": {
-    "trend_w": 0.45,
-    "audit_w": 0.1
-  },
-  "legacy_total": 149989770,
-  "legacy_per_date": [
-    69779857,
-    20023745,
-    37400447,
-    16160674,
-    6625047
-  ],
-  "grid_totals": {
-    "trend=0.0,audit=0.0": 152456565,
-    "trend=0.0,audit=0.05": 152456565,
-    "trend=0.0,audit=0.1": 153584045,
-    "trend=0.0,audit=0.15": 155938815,
-    "trend=0.0,audit=0.2": 155938815,
-    "trend=0.0,audit=0.25": 148601764,
-    "trend=0.0,audit=0.3": 127616058,
-    "trend=0.0,audit=0.45": 127648983,
-    "trend=0.1,audit=0.0": 155075890,
-    "trend=0.1,audit=0.05": 155075890,
-    "trend=0.1,audit=0.1": 156203370,
-    "trend=0.1,audit=0.15": 155938815,
-    "trend=0.1,audit=0.2": 154991577,
-    "trend=0.1,audit=0.25": 148601764,
-    "trend=0.1,audit=0.3": 127616058,
-    "trend=0.1,audit=0.45": 127648983,
-    "trend=0.2,audit=0.0": 155075890,
-    "trend=0.2,audit=0.05": 155075890,
-    "trend=0.2,audit=0.1": 156203370,
-    "trend=0.2,audit=0.15": 151331610,
-    "trend=0.2,audit=0.2": 151331610,
-    "trend=0.2,audit=0.25": 148997978,
-    "trend=0.2,audit=0.3": 128012272,
-    "trend=0.2,audit=0.45": 128045197,
-    "trend=0.3,audit=0.0": 155059900,
-    "trend=0.3,audit=0.05": 155075890,
-    "trend=0.3,audit=0.1": 155256132,
-    "trend=0.3,audit=0.15": 151331610,
-    "trend=0.3,audit=0.2": 151331610,
-    "trend=0.3,audit=0.25": 151389087,
-    "trend=0.3,audit=0.3": 128416741,
-    "trend=0.3,audit=0.45": 128045197,
-    "trend=0.45,audit=0.0": 154112662,
-    "trend=0.45,audit=0.05": 154112662,
-    "trend=0.45,audit=0.1": 155256132,
-    "trend=0.45,audit=0.15": 151331610,
-    "trend=0.45,audit=0.2": 151331610,
-    "trend=0.45,audit=0.25": 151793556,
-    "trend=0.45,audit=0.3": 130807850,
-    "trend=0.45,audit=0.45": 127982929,
-    "trend=0.6,audit=0.0": 154356198,
-    "trend=0.6,audit=0.05": 154112662,
-    "trend=0.6,audit=0.1": 155240142,
-    "trend=0.6,audit=0.15": 151736079,
-    "trend=0.6,audit=0.2": 151736079,
-    "trend=0.6,audit=0.25": 151793556,
-    "trend=0.6,audit=0.3": 130807850,
-    "trend=0.6,audit=0.45": 127982929
-  },
-  "best_grid_cell": {
-    "trend_w": 0.1,
-    "audit_w": 0.1,
-    "total": 156203370
-  },
-  "ablations": {
-    "full (chosen weights)": {
-      "total": 155256132,
-      "per_date": [
-        74682781,
-        19243713,
-        37400447,
-        16160674,
-        7768517
-      ]
-    },
-    "without Trend Scout (trend_w=0)": {
-      "total": 153584045,
-      "per_date": [
-        74682781,
-        19243713,
-        37400447,
-        17107912,
-        5149192
-      ]
-    },
-    "without Campaign Auditor (audit_w=0)": {
-      "total": 154112662,
-      "per_date": [
-        74682781,
-        19243713,
-        37400447,
-        16160674,
-        6625047
-      ]
-    },
-    "without either agent": {
-      "total": 152456565,
-      "per_date": [
-        74682781,
-        19243713,
-        37400447,
-        17107912,
-        4021712
-      ]
-    },
-    "without Influencer Intel (usual views)": {
-      "total": 174703347,
-      "per_date": [
-        76060617,
-        25270238,
-        41395696,
-        24573772,
-        7403024
-      ]
-    }
-  },
-  "seconds": 34.9
+  "budget": 1000000,
+  "caution": 0.3
+ },
+ "chosen_weights": {
+  "trend_w": 0.6,
+  "audit_w": 0.05
+ },
+ "legacy_total": 140366954,
+ "legacy_per_date": [
+  33335534,
+  17468342,
+  42145197,
+  38549597,
+  8868284
+ ],
+ "grid_totals": {
+  "trend=0.0,audit=0.0": 157444871,
+  "trend=0.0,audit=0.05": 147785991,
+  "trend=0.0,audit=0.1": 145932295,
+  "trend=0.0,audit=0.15": 140366954,
+  "trend=0.0,audit=0.2": 140366954,
+  "trend=0.0,audit=0.25": 102359864,
+  "trend=0.0,audit=0.3": 98107110,
+  "trend=0.0,audit=0.45": 98818578,
+  "trend=0.1,audit=0.0": 157444871,
+  "trend=0.1,audit=0.05": 147785991,
+  "trend=0.1,audit=0.1": 145932295,
+  "trend=0.1,audit=0.15": 140366954,
+  "trend=0.1,audit=0.2": 140366954,
+  "trend=0.1,audit=0.25": 102359864,
+  "trend=0.1,audit=0.3": 98107110,
+  "trend=0.1,audit=0.45": 98896381,
+  "trend=0.2,audit=0.0": 157444871,
+  "trend=0.2,audit=0.05": 147785991,
+  "trend=0.2,audit=0.1": 145932295,
+  "trend=0.2,audit=0.15": 140366954,
+  "trend=0.2,audit=0.2": 140366954,
+  "trend=0.2,audit=0.25": 102359864,
+  "trend=0.2,audit=0.3": 98107110,
+  "trend=0.2,audit=0.45": 98896381,
+  "trend=0.3,audit=0.0": 157085982,
+  "trend=0.3,audit=0.05": 147427102,
+  "trend=0.3,audit=0.1": 145932295,
+  "trend=0.3,audit=0.15": 140366954,
+  "trend=0.3,audit=0.2": 140366954,
+  "trend=0.3,audit=0.25": 102359864,
+  "trend=0.3,audit=0.3": 98048031,
+  "trend=0.3,audit=0.45": 98404479,
+  "trend=0.45,audit=0.0": 157085982,
+  "trend=0.45,audit=0.05": 147427102,
+  "trend=0.45,audit=0.1": 145573406,
+  "trend=0.45,audit=0.15": 140008065,
+  "trend=0.45,audit=0.2": 140008065,
+  "trend=0.45,audit=0.25": 101828057,
+  "trend=0.45,audit=0.3": 97713470,
+  "trend=0.45,audit=0.45": 98404479,
+  "trend=0.6,audit=0.0": 163672892,
+  "trend=0.6,audit=0.05": 154014012,
+  "trend=0.6,audit=0.1": 152160316,
+  "trend=0.6,audit=0.15": 139835147,
+  "trend=0.6,audit=0.2": 139835147,
+  "trend=0.6,audit=0.25": 97973781,
+  "trend=0.6,audit=0.3": 97713470,
+  "trend=0.6,audit=0.45": 98745810
+ },
+ "best_grid_cell": {
+  "trend_w": 0.6,
+  "audit_w": 0.0,
+  "total": 163672892
+ },
+ "ablations": {
+  "full_total": 154014012,
+  "without_trend_total": 147785991,
+  "without_auditor_total": 163672892,
+  "without_either_total": 157444871
+ },
+ "seconds": 210.4,
+ "chosen_note": "Best tuning grid cell with both agents active (154.0M earned); audit=0 cell was higher but disables Auditor."
 }
