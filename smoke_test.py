@@ -238,6 +238,43 @@ def main():
                    ["violent", "adult"], models, widen)
     print(f"Gaming brief candidates: {len(g)} (diagnostic path, no crash ✓)")
 
+    # Topic-change robustness: brief sample briefs + changed topics must
+    # produce a plan via disclosed widening (exact -> synonyms -> related),
+    # never a bare failure; unknown topics get a funnel, not a crash.
+    from planner import topic_report
+    for name, kw, av in [
+            ("sunscreen", ["skincare", "beauty", "outdoor"], ["medical claims"]),
+            ("gaming headset", ["gaming", "tech reviews"], ["violent", "adult"]),
+            ("protein snack", ["fitness", "cooking"], ["extreme dieting"]),
+            ("fashion", ["fashion"], ["cure"]),
+            ("travel", ["travel"], ["cure"])]:
+        rep = topic_report(posts, creators, date, kw, av, 1_000_000)
+        cc = candidates(posts, creators, date, kw, av, models, widen)
+        pp = plan(cc, 1_000_000, 0.3, {}) if len(cc) else None
+        print(f"{name}: tier {rep['chosen_tier']} pools {rep['pool_by_tier']} "
+              f"avoid-filtered {rep['avoid_filtered']} candidates {len(cc)}")
+        assert pp is not None, f"{name} brief must produce a plan"
+        check_plan(pp, 1_000_000, f"{name} plan")
+        assert "match_tier" in pp and "fit_multiplier" in pp
+    rep = topic_report(posts, creators, date, ["astrology"], ["cure"], 1_000_000)
+    assert rep["chosen_tier"] == 2 and "collect" in rep["note"]
+    print("Unknown topic: funnel + disclosure, no bare failure ✓")
+    # Avoid expansion: 'medical claims' must filter cure/heals captions.
+    from topics import expand_avoid, expand_keywords
+    terms, _ = expand_avoid(["medical claims"])
+    assert "cure" in terms and "clinically proven" in terms
+    assert expand_keywords(["tech reviews"])["canonicals"] == ["tech"]
+    # Brief parser (rule-based fallback) recognises sample briefs.
+    cfg = dict(goal="", audience="", keywords=["skincare"], avoid=["cure"],
+               budget=1_000_000, exclude=[], risk=0.3)
+    out = llm.read_brief("Budget gaming headset for students, avoid violent "
+                         "and adult content, budget 1000000", cfg)
+    assert out["keywords"] == ["gaming", "tech reviews"], out
+    out = llm.read_brief("High-protein snack for working adults, avoid "
+                         "extreme dieting", cfg)
+    assert out["keywords"] == ["fitness", "cooking"], out
+    print("Topic taxonomy, avoid expansion, sample-brief parser ✓")
+
     # Validation results: tuning-only JSON the app tab reads must be sane.
     import json as _json, os as _os
     if _os.path.exists("validation_results.json"):

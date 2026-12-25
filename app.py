@@ -3,7 +3,8 @@ import altair as alt
 import llm
 from agents import trends, audit, CONCERN_MEANING
 from core import load, train_intel, load_intel_artifact
-from planner import candidates, plan, funnel, constraint_check, agent_effects, TREND_W, AUDIT_W
+from planner import (candidates, plan, funnel, topic_report, constraint_check,
+                     agent_effects, TREND_W, AUDIT_W)
 
 # Streamlit Secrets -> environment, so llm.py can find the key (never hard-code keys)
 for _k in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY",
@@ -184,6 +185,13 @@ def get_trends():
     return agent_outputs()[0]
 
 
+@st.cache_data(show_spinner=False)
+def get_topic_report(keywords, avoid, budget):
+    posts, creators, date = load_data()
+    return topic_report(posts, creators, date, list(keywords), list(avoid),
+                        int(budget), doubt_df=agent_outputs()[1])
+
+
 def run(cfg, status=None):
     start = time.time()
     say = (lambda t: status.write(t)) if status is not None else (lambda t: None)
@@ -272,6 +280,8 @@ def plan_context(p, rej, dec, cfg):
                     high_total=float(x.high) if chosen else float(x.high),
                     low_per_post=float(x.low) / posts, high_per_post=float(x.high) / posts,
                     uplift=float(x.uplift), topic_fit=float(x.topic_fit),
+                    match_tier=getattr(x, "match_tier", "exact"),
+                    matched_terms=getattr(x, "matched_terms", ""),
                     hot=list(x.hot), doubt=float(x.doubt), concern=x.concern,
                     concern_meaning=CONCERN_MEANING.get(x.concern, ""),
                     views_per_rupee=float(x.views_per_rupee),
@@ -313,7 +323,9 @@ def facts(p, rej, c, dec, cfg, ctx=None):
             f"(raw {r['expected_total']:.0f}); 80% range {views(r['low_per_post'])} to "
             f"{views(r['high_per_post'])} per post (raw {r['low_per_post']:.0f} to "
             f"{r['high_per_post']:.0f}); uplift {r['uplift']:+.0%}; topic fit "
-            f"{r['topic_fit']:.0%}; rising topics {', '.join(r['hot']) or 'none'}; "
+            f"{r['topic_fit']:.0%} (match type {r.get('match_tier', 'exact')}"
+            f"{', matched: ' + r['matched_terms'] if r.get('matched_terms') else ''}); "
+            f"rising topics {', '.join(r['hot']) or 'none'}; "
             f"auditor doubt {r['doubt']:.2f} ({r['concern']}: {r['concern_meaning']}); "
             f"value {r['views_per_rupee']:.2f} expected views per rupee; "
             f"Trend Scout planner boost +{(r.get('trend_boost', 1) - 1):.0%}; "
@@ -470,7 +482,7 @@ if replanned:
     with st.status("Asking the agents…",
                    expanded=True) as status:
         res = run(s.cfg, status)
-        status.update(label="Plan ready" if res is not None else "No valid plan for this brief",
+        status.update(label="Plan ready" if res is not None else "No feasible plan — see the funnel below",
                       state="complete" if res is not None else "error", expanded=False)
     diag = None
     if res is None:
@@ -483,13 +495,20 @@ res, secs = cache["res"], cache["secs"]
 
 if res is None:
     counts, nearest = cache["diag"]
-    st.warning("No valid plan for this brief — here is exactly where creators dropped out:")
+    st.warning("No feasible plan for this brief — here is exactly where creators dropped out:")
     st.dataframe(pd.DataFrame({"Stage": list(counts), "Creators left": list(counts.values())}),
                  hide_index=True, width="stretch")
     st.write("**Topics that actually exist in this data** (recent hashtags): " + ", ".join(nearest))
-    st.info("Try one of those topics, remove an avoid word, or raise the budget. "
-            "This dataset covers skincare/beauty creators, so unrelated briefs (e.g. gaming) "
-            "legitimately have no matching creators.")
+    rep = get_topic_report(tuple(s.cfg["keywords"]), tuple(s.cfg["avoid"]),
+                           int(s.cfg["budget"]))
+    st.warning("⚠️ Topic coverage: " + rep["note"])
+    st.info("Matching already widened exact words → topic synonyms → related "
+            "topics, and the avoid list was expanded too "
+            f"({rep['avoid_filtered']} creator(s) filtered by it). Still no "
+            "feasible plan: try a topic above, remove an avoid word, or raise "
+            "the budget. The proper fix for a new niche is collecting its "
+            "creators with collect_youtube.py (YouTube API key) — the current "
+            "data is skincare/beauty-leaning.")
     if msg:
         s.chat += [("user", msg), ("assistant",
                     "No plan could be built: " + "; ".join(f"{k}: {v}" for k, v in counts.items())
@@ -535,6 +554,16 @@ m[3].metric("Expected views", views(p.expected.sum()),
             f"80% range {views(p.low.sum())} to {views(p.high.sum())}", delta_color="off")
 st.caption(f"Goal: {s.cfg.get('goal','')} · Audience: {s.cfg.get('audience','')} · "
            f"Topics: {', '.join(s.cfg['keywords'])} · Avoid: {', '.join(s.cfg['avoid']) or '—'}")
+_rep = get_topic_report(tuple(s.cfg["keywords"]), tuple(s.cfg["avoid"]),
+                        int(s.cfg["budget"]))
+if _rep["chosen_tier"] > 0:
+    st.warning("⚠️ Topic coverage: " + _rep["note"] +
+               f" Avoid list (expanded) filtered {_rep['avoid_filtered']} "
+               "creator(s). Weak topic matches are discounted in planner "
+               "value; each creator's match type is in the plan table.")
+else:
+    st.caption("Topic coverage: " + _rep["note"] +
+               f" Avoid list (expanded) filtered {_rep['avoid_filtered']} creator(s).")
 
 
 def show(df, cols, rename=None):
@@ -553,6 +582,11 @@ def plan_table(df):
         "Expected views": [views(x) for x in df.expected],
         "80% range": [f"{views(a)} – {views(b)}" for a, b in zip(df.low, df.high)],
         "Uplift vs usual": [f"{x:+.0%}" for x in df.uplift],
+        "Topic match": [f"{getattr(x, 'match_tier', 'exact')} "
+                        f"({getattr(x, 'matched_terms', '')})"
+                        if getattr(x, 'matched_terms', '') else
+                        getattr(x, 'match_tier', 'exact')
+                        for x in df.itertuples()],
         "Rising topics": [", ".join(h) or "—" for h in df.hot],
         "Doubt": [f"{x:.2f}" for x in df.doubt], "Concern": df.concern})
     out.index = df.index

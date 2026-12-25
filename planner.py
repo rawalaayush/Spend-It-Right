@@ -3,6 +3,8 @@ import numpy as np, pandas as pd
 from scipy.optimize import milp, LinearConstraint, Bounds
 from core import *
 from agents import *
+from topics import (MIN_POOL, expand_keywords, expand_avoid,
+                    matched_terms, has_any)
 
 PRICES = [(10_000, 5_000), (50_000, 12_000), (250_000, 40_000), (1_000_000, 120_000), (np.inf, 300_000)]
 RATE_CARD = sorted({p for _, p in PRICES})
@@ -17,7 +19,44 @@ AUDIT_W = 0.10
 
 
 def _has(text, words):
-    return any(re.search(rf"\b{re.escape(w.strip().lower())}\b", text) for w in words if w.strip())
+    return has_any(text.lower(), [str(w).strip().lower() for w in words if str(w).strip()])
+
+
+TIER_NAMES = ["exact", "synonym", "related"]
+
+
+def _classify(posts, creators, date, keywords, avoid, doubt_df=None):
+    """Eligible creators classified by topic-match tier + avoid status.
+
+    Tier 0 exact brief words, tier 1 topic synonyms, tier 2 related
+    topics (see topics.py). The chosen tier is the smallest whose pool
+    (passing the expanded avoid list) reaches MIN_POOL; if none does,
+    tier 2 is used and the shortfall is disclosed, not hidden."""
+    exp = expand_keywords(keywords)
+    avoid_terms, avoid_groups = expand_avoid(avoid)
+    tiers = [exp["exact"], exp["synonym"], exp["related"]]
+    entries = []
+    for cid, g, seen, recent, followers, doubt in _eligible(
+            posts, creators, date, doubt_df):
+        tail = g.caption.tail(20)
+        text = " ".join(tail).lower()
+        tier = next((i for i, terms in enumerate(tiers)
+                     if has_any(text, terms)), None)
+        entries.append(dict(cid=cid, g=g, seen=seen, recent=recent,
+                            followers=followers, doubt=doubt, tail=tail,
+                            text=text, tier=tier,
+                            avoid_hits=matched_terms(text, avoid_terms)))
+    pool = [sum(1 for e in entries if e["tier"] is not None
+                and e["tier"] <= t and not e["avoid_hits"])
+            for t in range(3)]
+    chosen = next((t for t in range(3) if pool[t] >= MIN_POOL), 2)
+    info = dict(expansion=exp, avoid_terms=avoid_terms,
+                avoid_groups=avoid_groups, pool_by_tier=pool,
+                chosen_tier=chosen, eligible=len(entries),
+                avoid_filtered=sum(1 for e in entries
+                                   if e["tier"] is not None
+                                   and e["tier"] <= chosen and e["avoid_hits"]))
+    return entries, tiers, info
 
 
 def _eligible(posts, creators, date, doubt=None):
@@ -53,10 +92,19 @@ def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=
     # Intel's cap_* slots get the creator's recent-caption profile (mean over
     # last 10 allowed posts) as proxy; prof_* gets the same values.
     encoder = models.get("_encoder") if isinstance(models, dict) else None
+    # Tiered topic matching (topics.py): exact words first; widen to
+    # synonyms, then related topics, only if the exact pool is too small
+    # to plan from. Default skincare/beauty brief stays tier 0, so its
+    # candidates/plan/validation numbers are unchanged. Each row records
+    # how it matched (match_tier / matched_terms) for disclosure.
+    entries, tiers, info = _classify(posts, creators, date, keywords,
+                                     avoid, doubt_df)
+    chosen_terms = tiers[info["chosen_tier"]]
     rows = []
-    for cid, g, seen, recent, followers, doubt in _eligible(posts, creators, date, doubt_df):
-        tail = g.caption.tail(20)
-        if not fits(" ".join(tail), keywords, avoid):
+    for e in entries:
+        cid, seen, recent = e["cid"], e["seen"], e["recent"]
+        followers, doubt, tail = e["followers"], e["doubt"], e["tail"]
+        if e["tier"] is None or e["tier"] > info["chosen_tier"] or e["avoid_hits"]:
             continue
         tags = set(" ".join(recent.caption).lower().split())
         hot_tags = sorted(hot & tags)
@@ -68,7 +116,10 @@ def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=
                    concern=doubt.why[cid],
                    spike=float(doubt["spike"][cid]), gap=float(doubt["gap"][cid]),
                    shift=float(doubt["shift"][cid]),
-                   topic_fit=float(np.mean([_has(t.lower(), keywords) for t in tail])) if len(tail) else 0.0)
+                   topic_fit=float(np.mean([_has(t.lower(), chosen_terms) for t in tail])) if len(tail) else 0.0,
+                   exact_topic_fit=float(np.mean([_has(t.lower(), tiers[0]) for t in tail])) if len(tail) else 0.0,
+                   match_tier=TIER_NAMES[e["tier"]],
+                   matched_terms=", ".join(matched_terms(e["text"], chosen_terms)[:4]))
         row["doubt"] = float(doubt.doubt[cid]) if use_audit else 0.0
         for col, src in (("creator_name", "name"), ("handle", "handle")):
             row[col] = meta[src][cid] if src in meta.columns and pd.notna(meta[src][cid]) else ""
@@ -88,30 +139,84 @@ def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=
     lo, mid, hi = predict(models, c, widen) if use_intel else (np.full(len(c), base[0]), np.zeros(len(c)), np.full(len(c), base[1]))
     for name, v in [("low", lo), ("expected", mid), ("high", hi)]:
         c[name] = np.maximum(np.expm1(v + c.log_usual), 0)
+    # Widened briefs: discount planner value (not displayed expected
+    # views) for weak/incidental topic matches, so a beauty creator who
+    # mentioned "game" once does not beat a real gaming/tech creator on
+    # raw views alone. Tier-0 briefs get multiplier 1 — unchanged.
+    if info["chosen_tier"] == 0:
+        c["fit_multiplier"] = 1.0
+    else:
+        fit = np.clip(c.topic_fit / 0.25, 0, 1)
+        mult = 0.35 + 0.65 * fit
+        mult = np.where(c.match_tier == "exact", 1.0, mult)
+        mult = np.where(c.match_tier == "related", mult * 0.8, mult)
+        c["fit_multiplier"] = mult
     c["cost"] = c.followers.map(price)
     c["uplift"] = c.expected / (c.usual + 1) - 1
     c["views_per_rupee"] = c.expected / c.cost
     return c
 
 
+def topic_report(posts, creators, date, keywords, avoid, budget,
+                 doubt_df=None):
+    """Disclosure for a brief: how topic matching went, tier by tier.
+
+    The app shows this whenever matching widened beyond the exact brief
+    words (or failed), so a changed topic/avoid term never silently
+    produces a plan from different creators than the manager asked for."""
+    entries, tiers, info = _classify(posts, creators, date, keywords,
+                                     avoid, doubt_df)
+    exp = info["expansion"]
+    affordable = sum(1 for e in entries if e["tier"] is not None
+                     and e["tier"] <= info["chosen_tier"]
+                     and not e["avoid_hits"]
+                     and price(e["followers"][e["cid"]]) <= 0.35 * budget)
+    topics = ", ".join(keywords) or "—"
+    if info["chosen_tier"] == 0:
+        note = (f"{info['pool_by_tier'][0]} creators match '{topics}' "
+                f"exactly in the current data; no widening needed.")
+    elif info["chosen_tier"] == 1:
+        note = (f"Only {info['pool_by_tier'][0]} creators match '{topics}' "
+                f"exactly in the current data, so matching widened to "
+                f"synonyms of the same topic ({info['pool_by_tier'][1]} "
+                f"creators). Treat topic fit as approximate.")
+    else:
+        related = ", ".join(exp["related_topics"]) or "none known"
+        note = (f"Only {info['pool_by_tier'][0]} creators match '{topics}' "
+                f"exactly and {info['pool_by_tier'][1]} with synonyms, so "
+                f"matching widened to related topics ({related}; "
+                f"{info['pool_by_tier'][2]} creators). This is a closest-"
+                f"feasible pool, not true '{topics}' creators — collecting "
+                f"{topics} creators (collect_youtube.py, needs a YouTube "
+                f"API key) is what fixes it properly.")
+    if exp["unknown"]:
+        note += (f" No taxonomy entry for: {', '.join(exp['unknown'])} "
+                 f"(matched literally only).")
+    return dict(**info, affordable=affordable, note=note,
+                exact_pool=info["pool_by_tier"][0])
+
+
 def funnel(posts, creators, date, keywords, avoid, budget, doubt_df=None):
-    """Why a brief produced few/no candidates: counts at each filter stage."""
-    counts = {"Creators in data": int(creators.creator_id.nunique())}
-    stage = dict.fromkeys(
-        ["Enough history + posted in last 28 days", "Match a brief topic",
-         "Pass the avoid list", "Affordable (one post ≤ 35% of budget)"], 0)
-    for cid, g, seen, recent, followers, doubt in _eligible(posts, creators, date, doubt_df):
-        stage["Enough history + posted in last 28 days"] += 1
-        text = " ".join(g.caption.tail(20)).lower()
-        if not _has(text, keywords):
-            continue
-        stage["Match a brief topic"] += 1
-        if _has(text, avoid):
-            continue
-        stage["Pass the avoid list"] += 1
-        if price(followers[cid]) <= 0.35 * budget:
-            stage["Affordable (one post ≤ 35% of budget)"] += 1
-    counts.update(stage)
+    """Why a brief produced few/no candidates: counts at each filter stage,
+    including every widening tier and the expanded avoid list."""
+    entries, tiers, info = _classify(posts, creators, date, keywords,
+                                     avoid, doubt_df)
+    counts = {
+        "Creators in data": int(creators.creator_id.nunique()),
+        "Enough history + posted in last 28 days": info["eligible"],
+        "Match brief topic exactly": sum(
+            1 for e in entries if e["tier"] == 0),
+        "Match with topic synonyms": sum(
+            1 for e in entries if e["tier"] is not None and e["tier"] <= 1),
+        "Match incl. related topics": sum(
+            1 for e in entries if e["tier"] is not None),
+        "Pass the avoid list (expanded)": info["pool_by_tier"][info["chosen_tier"]],
+        "Filtered by avoid list": info["avoid_filtered"],
+        "Affordable (one post ≤ 35% of budget)": sum(
+            1 for e in entries if e["tier"] is not None
+            and e["tier"] <= info["chosen_tier"] and not e["avoid_hits"]
+            and price(e["followers"][e["cid"]]) <= 0.35 * budget),
+    }
     recent = posts[(posts.date < date) & (posts.date >= date - pd.Timedelta(weeks=8))]
     tags = recent.caption.str.lower().str.findall(r"#\w+").explode().dropna()
     nearest = [t.lstrip("#") for t in tags.value_counts().head(12).index]
@@ -199,7 +304,9 @@ def plan(c, budget, risk=0.3, decisions={}, trend_w=TREND_W, audit_w=AUDIT_W,
                      - risk * (c.high.values[rows] - c.low.values[rows]) / 2) \
             * (1 - penalty[rows])
     else:
-        core = expected * boost[rows] * (1 - penalty[rows]) \
+        fit_mult = c.fit_multiplier.values[rows] \
+            if "fit_multiplier" in c else 1.0
+        core = expected * boost[rows] * (1 - penalty[rows]) * fit_mult \
             - risk * (c.high.values[rows] - c.low.values[rows]) / 2
         value = k * core * settle[rows]
     cost = k * c.cost.loc[i].values

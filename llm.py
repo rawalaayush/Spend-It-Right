@@ -143,6 +143,52 @@ def read_brief(text, current):
         if m:
             new[key] = [w.strip() for w in m[1].split(",")] if key in ("keywords", "avoid") else m[1].strip()
     new["exclude"] = current.get("exclude", []) + re.findall(r"(?:remove|drop|exclude)\s+(\S+\d)", text, re.I)
+    # No explicit Topics:/Avoid: lines: recognise the brief's sample
+    # briefs and common topic/avoid wording, so a pasted plain-language
+    # brief (or a chat topic change) works without the LLM too.
+    low = text.lower()
+    samples = [
+        (("sunscreen", "sun protection"),
+         dict(keywords=["skincare", "beauty", "outdoor"],
+              avoid=["medical claims"], audience="Ages 18-30, skincare/beauty/outdoor")),
+        (("gaming headset", "headset", "gaming headphone"),
+         dict(keywords=["gaming", "tech reviews"],
+              avoid=["violent", "adult"], audience="Students, gaming/tech reviews")),
+        (("protein snack", "high-protein", "high protein"),
+         dict(keywords=["fitness", "cooking"],
+              avoid=["extreme dieting"], audience="Working adults, fitness/cooking")),
+    ]
+    for needles, preset in samples:
+        if any(n in low for n in needles):
+            for k, v in preset.items():
+                pat = {"keywords": r"topics?\s*:", "avoid": r"avoid\s*:",
+                       "audience": r"audience\s*:"}.get(k)
+                if pat is None or not re.search(pat, low):
+                    new[k] = v
+            break
+    else:
+        if not re.search(r"topics?\s*:", low):
+            try:
+                from topics import TAXONOMY, ALIASES
+                found = []
+                for term in sorted(set(TAXONOMY) | set(ALIASES),
+                                   key=len, reverse=True):
+                    if re.search(rf"\b{re.escape(term)}\b", low):
+                        canon = ALIASES.get(term, term)
+                        if canon not in found:
+                            found.append(canon)
+                if found:
+                    new["keywords"] = found[:3]
+            except Exception:
+                pass
+        if not re.search(r"avoid\s*:", low):
+            avoid_found = [a for a in ("medical claims", "violent", "adult",
+                                       "extreme dieting", "cure", "alcohol",
+                                       "gambling", "tobacco")
+                           if re.search(rf"\b{re.escape(a)}\b", low)
+                           and re.search(rf"(avoid|no|not|without|never)[^.]{{0,40}}\b{re.escape(a)}\b", low)]
+            if avoid_found:
+                new["avoid"] = avoid_found
     return new
 
 

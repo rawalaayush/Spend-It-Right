@@ -54,11 +54,27 @@ per plan are shown in the app footer.
   feed; follower counts are the original 2026-12-23 snapshot.
 - Creator data is used only for this challenge. No creators were
   contacted; no sensitive attributes are inferred.
-- Known gaps: skincare/beauty-leaning coverage (other niches are
-  under-covered, so off-topic briefs may return no valid plan — the app
-  shows the eligibility funnel instead of guessing), one follower
-  snapshot, view counts as of the collection date, captions/titles only
-  (no transcripts or thumbnails).
+- Known gaps: skincare/beauty-leaning coverage — gaming/tech/fitness
+  creators are under-covered in this snapshot. Topic matching therefore
+  widens in disclosed tiers (`topics.py`): exact brief words → topic
+  synonyms (fitness → gym/workout/yoga) → related topics, only as far as
+  needed for a workable pool, with the exact-match count shown on screen
+  and weak matches discounted in planner value. Avoid terms expand too
+  (cure → medical claims/clinically proven; extreme dieting → crash
+  diet). If even related topics cannot fill a plan, the app shows the
+  full funnel and what data would fix it — never a bare failure. The
+  proper fix for a new niche is collecting it (below); widened plans are
+  labelled approximate, not presented as true niche creators.
+- Other gaps: one follower snapshot, view counts as of the collection
+  date, captions/titles only (no transcripts or thumbnails).
+- Expanding coverage (needs a YouTube API key in the environment, never
+  committed): `YT_KEY=... python collect_youtube.py --topics gaming,tech,fitness,cooking`
+  — official Data API v3 only, merges/dedupes into `data/`, logs
+  provenance to `data/provenance.json`. Then `python train_models.py`
+  and `python validation.py` before rebooting the app. RSS feeds alone
+  cannot do this (latest ~15 posts/channel, no 40-post/12-month
+  history), and scraping YouTube would break the brief's rules, so
+  neither is used for collection.
 - Splits (seed 42): training before 2026-08-03, tuning 2026-08-03 to
   2026-09-28, final test 2026-09-28 to 2026-11-23; 38 creators (10%)
   held out as unseen. Features use only posts published ≥7 days before
@@ -118,8 +134,8 @@ repo** (`.gitignore` blocks secrets files).
 
 - `app.py` — Streamlit UI (plan, agents, disagreements, rejected,
   ablation, validation, Ask-AI chat, dark/light themes)
-- `agents.py`, `core.py`, `planner.py`, `llm.py` — agents, features/model,
-  optimiser, LLM layer
+- `agents.py`, `core.py`, `planner.py`, `llm.py`, `topics.py` — agents,
+  features/model, optimiser, LLM layer, topic taxonomy/widening
 - `evaluate.py`, `validation.py`, `backtest.py`, `tune_weights.py`,
   `caption_experiment.py`, `llm_baseline.py` — scoring and experiments
   (+ their `*_results.json`)

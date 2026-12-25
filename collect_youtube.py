@@ -1,13 +1,59 @@
 """Collect public YouTube data into data/posts.csv and data/creators.csv.
-Safe to run again: channels already saved are skipped."""
+
+Uses the official YouTube Data API v3 only (no scraping): set YT_KEY in
+the environment (never commit it, never paste it in chat). Safe to run
+again: channels already saved are skipped, new creators are MERGED into
+the existing data (deduped), and every run appends to
+data/provenance.json (source, queries, date, counts, licence note).
+
+Multi-topic:  YT_KEY=... python collect_youtube.py --topics gaming,tech,fitness,cooking
+Default topics keep the original skincare/beauty-leaning queries.
+Quota: search=100 units/query, channels/videos/playlistItems=1 unit per
+call; free quota is 10,000 units/day, so one topic (~8 searches + a few
+hundred channel/video calls) fits in a day; run one topic per day.
+After collecting, retrain + revalidate: python train_models.py &&
+python validation.py (tuning window only)."""
 import os, sys, json, time, datetime as dt, requests, pandas as pd
 import xml.etree.ElementTree as ET
 
-QUERIES = ["sunscreen review", "skincare routine india", "skincare for beginners", "beauty tips hindi",
-    "makeup tutorial india", "college skincare", "affordable beauty haul", "outdoor vlog india",
-    "trekking vlog india", "travel skincare", "grooming tips men", "glowing skin routine",
-    "beauty vlogger small channel", "daily routine vlog girl", "dermat skincare hindi", "camping vlog india"]
+TOPIC_QUERIES = {
+    "skincare": ["sunscreen review", "skincare routine india", "skincare for beginners",
+                 "college skincare", "glowing skin routine", "dermat skincare hindi"],
+    "beauty": ["beauty tips hindi", "makeup tutorial india", "affordable beauty haul",
+               "beauty vlogger small channel", "grooming tips men", "daily routine vlog girl"],
+    "outdoor": ["outdoor vlog india", "trekking vlog india", "camping vlog india", "travel skincare"],
+    "gaming": ["gaming india hindi", "bgmi gameplay india", "free fire gameplay hindi",
+               "valorant india gameplay", "minecraft hindi gameplay", "gaming headset review india",
+               "esports india", "gta gameplay hindi"],
+    "tech": ["tech review india hindi", "smartphone review india", "budget gadget review india",
+             "headphones review india", "laptop review india student", "unboxing india tech",
+             "earbuds review hindi", "camera review india"],
+    "fitness": ["fitness india hindi", "gym workout india", "home workout hindi",
+                "yoga india hindi", "weight loss journey india", "protein diet india",
+                "fitness vlogger india", "morning workout routine"],
+    "cooking": ["cooking india hindi recipe", "healthy recipe india", "high protein recipe india",
+                "indian food vlog", "easy snack recipe hindi", "home cooking india",
+                "meal prep india", "street food india vlog"],
+    "fashion": ["fashion india haul", "outfit ideas india", "saree styling india",
+                "fashion vlogger india", "ethnic wear haul india", "ootd india"],
+    "travel": ["travel vlog india hindi", "india travel guide", "budget travel india",
+               "road trip india vlog", "travel vlogger small channel india"],
+}
+_topics_arg = next((a.split("=", 1)[1] for a in sys.argv
+                    if a.startswith("--topics=")), None)
+if "--topics" in sys.argv:
+    _topics_arg = sys.argv[sys.argv.index("--topics") + 1]
+TOPICS = [t.strip() for t in (_topics_arg or "skincare,beauty,outdoor").split(",") if t.strip()]
+_unknown = [t for t in TOPICS if t not in TOPIC_QUERIES]
+if _unknown:
+    sys.exit(f"Unknown topics {_unknown}; choose from {sorted(TOPIC_QUERIES)}")
+QUERIES = [q for t in TOPICS for q in TOPIC_QUERIES[t]]
 TARGET = 400
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__)
+    print("Topics:", ", ".join(sorted(TOPIC_QUERIES)))
+    print("Example: YT_KEY=... python collect_youtube.py --topics gaming,tech")
+    sys.exit(0)
 KEY = os.getenv("YT_KEY", "")
 if not KEY and "--backfill-names" not in sys.argv:
     KEY = input("Paste your API key and press Enter: ").strip()
@@ -118,17 +164,23 @@ if "--backfill-names" in sys.argv:
     sys.exit(0)
 
 os.makedirs("data/real", exist_ok=True)
-path = "data/real/creators.csv"
-have = set(pd.read_csv(path).creator_id) if os.path.exists(path) else set()
+# Merge into existing data: creators already in data/creators.csv (or a
+# previous data/real run) are skipped, never overwritten or deleted.
+have = set()
+for _p in ("data/creators.csv", "data/real/creators.csv"):
+    if os.path.exists(_p):
+        have |= set(pd.read_csv(_p).creator_id)
+start_count = len(have)
 todo = [c for c in channel_ids() if c not in have]
+print(f"Topics {TOPICS}: {len(todo)} new channels to check "
+      f"({start_count} creators already saved)")
 for i in range(0, len(todo), 50):
-    if len(have) >= TARGET:
-        break
     try:
-        chunk = api("channels", part="statistics,contentDetails", id=",".join(todo[i:i + 50]), maxResults=50)["items"]
+        chunk = api("channels", part="snippet,statistics,contentDetails",
+                    id=",".join(todo[i:i + 50]), maxResults=50)["items"]
         for ch in chunk:
             s = ch["statistics"]
-            if len(have) >= TARGET or s.get("hiddenSubscriberCount") or int(s.get("videoCount", 0)) < 40:
+            if s.get("hiddenSubscriberCount") or int(s.get("videoCount", 0)) < 40:
                 continue
             try:
                 rows = videos(ch["contentDetails"]["relatedPlaylists"]["uploads"])
@@ -144,16 +196,35 @@ for i in range(0, len(todo), 50):
                        name=ch["snippet"]["title"], handle=ch["snippet"].get("customUrl", ""),
                        collected=dt.date.today().isoformat())], "creators")
             have.add(ch["id"])
-            print(f"{len(have)} creators saved")
+            print(f"{len(have)} creators saved ({len(have) - start_count} new)")
     except (RuntimeError, requests.RequestException) as e:
         print("Stopped:", e); break
 
-print(f"\nTotal usable creators: {len(have)} (you need at least 300).")
-if len(have) >= 300:
-    for name in ("posts", "creators"):
-        pd.read_csv(f"data/real/{name}.csv").to_csv(f"data/{name}.csv", index=False)
+new_count = len(have) - start_count
+print(f"\nNew usable creators this run: {new_count}; total {len(have)} "
+      f"(brief minimum 300).")
+if new_count and os.path.exists("data/real/creators.csv"):
+    # Merge data/real into data/, deduped; existing rows win.
+    for name, keys in (("creators", ["creator_id"]),
+                       ("posts", ["creator_id", "date", "caption"])):
+        old = pd.read_csv(f"data/{name}.csv") if os.path.exists(f"data/{name}.csv") else pd.DataFrame()
+        new = pd.read_csv(f"data/real/{name}.csv")
+        merged = pd.concat([old, new], ignore_index=True).drop_duplicates(keys, keep="first")
+        merged.to_csv(f"data/{name}.csv", index=False)
+        print(f"data/{name}.csv: {len(old)} -> {len(merged)} rows")
     if os.path.exists("data/SYNTHETIC"):
         os.remove("data/SYNTHETIC")
-    print("Real data is now in use.")
+    prov_path = "data/provenance.json"
+    prov = json.load(open(prov_path)) if os.path.exists(prov_path) else []
+    prov.append(dict(date=dt.date.today().isoformat(), topics=TOPICS,
+                     queries=QUERIES, new_creators=new_count,
+                     total_creators=len(have),
+                     source="YouTube Data API v3 (official API, public metadata)",
+                     licence="YouTube API Terms of Service; creator data used "
+                             "only for this challenge"))
+    json.dump(prov, open(prov_path, "w"), indent=1)
+    print("Merged into data/. Next: python train_models.py && "
+          "python validation.py  (tuning window only), then reboot the app.")
 else:
-    print("Run again after your quota resets, or add more searches to QUERIES.")
+    print("Nothing merged. Run again after your quota resets, or add "
+          "more searches to TOPIC_QUERIES.")
