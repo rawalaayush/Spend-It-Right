@@ -15,34 +15,86 @@ for _k in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY",
         pass
 
 st.set_page_config(page_title="Spend It Right", page_icon="🎯", layout="wide")
-st.markdown("""<style>
-/* Plain cooler background: one calm light gradient, no dots/glows/patterns.
-   Theme is pinned light in .streamlit/config.toml so text contrast holds. */
-.stApp{background:linear-gradient(180deg,#eef3ff 0%,#f6f9ff 45%,#eaf6f7 100%);color:#14213d}
+
+# Theme: user chooses Light (blue, the default) or Dark (deep blue/navy)
+# from the sidebar toggle. The choice lives in session_state, so switching
+# never loses the plan or chat. Plain background in both themes.
+THEME_LIGHT = "☀️ Light (blue)"
+THEME_DARK = "🌙 Dark"
+st.session_state.setdefault("theme_mode", THEME_LIGHT)
+_dark = st.session_state.theme_mode == THEME_DARK
+_T = (dict(bg="linear-gradient(180deg,#050b1f 0%,#0a1633 45%,#071a2e 100%)",
+           sidebar="#0a1730", text="#e6efff", muted="#bcd2f2",
+           card="rgba(16,32,64,.75)", border="rgba(96,165,250,.45)",
+           input_bg="#0f2145", bottom="rgba(5,11,31,.94)",
+           hero="linear-gradient(120deg,#0b1e4b,#1d4ed8 65%,#0e7490)",
+           accent="#3b82f6", alert_bg="rgba(30,64,175,.35)")
+      if _dark else
+      dict(bg="linear-gradient(180deg,#dbeafe 0%,#eff6ff 45%,#e0f2fe 100%)",
+           sidebar="#dbeafe", text="#0f2447", muted="#3d5a80",
+           card="rgba(255,255,255,.8)", border="rgba(37,99,235,.4)",
+           input_bg="#ffffff", bottom="rgba(239,246,255,.94)",
+           hero="linear-gradient(120deg,#1e3a8a,#2563eb 65%,#0891b2)",
+           accent="#2563eb", alert_bg="rgba(219,234,254,.85)"))
+_css = """<style>
+.stApp{background:__BG__;color:__TEXT__}
 [data-testid="stHeader"]{background:transparent}
-[data-testid="stBottom"]>div{background:rgba(246,249,255,.92)}
-[data-testid="stSidebar"]{background:#e7edfb}
-[data-testid="stVerticalBlockBorderWrapper"]{border-radius:16px;background:rgba(255,255,255,.65)}
-.hero{box-shadow:0 10px 28px rgba(27,17,69,.25)}
-.hero{padding:28px 32px;border-radius:18px;background:linear-gradient(120deg,#1b1145,#3b2a8f 65%,#0e7490);color:#fff;margin-bottom:18px}
-.hero h1{margin:0;padding:0;font-size:2.4rem;color:#fff}.hero p{margin:6px 0 0;opacity:.88}
-.team{display:inline-block;margin-top:14px;padding:4px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.5);font-weight:700}
-[data-testid="stMetric"]{border:1px solid rgba(91,46,201,.35);border-radius:14px;padding:14px 18px;background:rgba(255,255,255,.75)}
-/* Floating Ask AI chat toggle (Streamlit button, fixed to the side) */
+[data-testid="stBottom"]>div{background:__BOTTOM__}
+[data-testid="stSidebar"]{background:__SIDEBAR__}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
+[data-testid="stSidebar"] label,[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] h1,[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3{color:__TEXT__}
+[data-testid="stMarkdownContainer"],[data-testid="stCaptionContainer"],
+[data-testid="stWidgetLabel"] p{color:__TEXT__}
+h1,h2,h3,h4,h5,h6{color:__TEXT__}
+[data-testid="stCaptionContainer"]{color:__MUTED__}
+[data-testid="stVerticalBlockBorderWrapper"]{border-radius:16px;background:__CARD__;border-color:__BORDER__}
+.hero{box-shadow:0 10px 28px rgba(15,36,71,.3)}
+.hero{padding:28px 32px;border-radius:18px;background:__HERO__;color:#fff;margin-bottom:18px}
+.hero h1{margin:0;padding:0;font-size:2.4rem;color:#fff}.hero p{margin:6px 0 0;opacity:.9;color:#fff}
+.team{display:inline-block;margin-top:14px;padding:4px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.55);font-weight:700;color:#fff}
+[data-testid="stMetric"]{border:1px solid __BORDER__;border-radius:14px;padding:14px 18px;background:__CARD__}
+[data-testid="stMetricValue"],[data-testid="stMetricLabel"]{color:__TEXT__}
+[data-testid="stMetricDelta"]{color:__TEXT__!important;background:transparent!important}
+[data-testid="stMetricDelta"] svg{fill:__TEXT__}
+[data-testid="stNumberInput"] button{background:__INPUT__;color:__TEXT__}
+[data-testid="stTextInput"] input,[data-testid="stTextArea"] textarea,
+[data-testid="stNumberInput"] input,[data-baseweb="select"]>div{
+  background:__INPUT__;color:__TEXT__;border-color:__BORDER__}
+[data-testid="stTabs"] button{color:__MUTED__}
+[data-testid="stTabs"] button[aria-selected="true"]{color:__ACCENT__}
+[data-testid="stExpander"]{background:__CARD__;border:1px solid __BORDER__;border-radius:12px}
+[data-testid="stExpander"] summary{color:__TEXT__}
+[data-testid="stAlert"]{background:__ALERT__;color:__TEXT__}
+[data-testid="stChatMessage"]{background:__CARD__;border:1px solid __BORDER__;border-radius:14px}
+[data-testid="stChatInput"] textarea{background:__INPUT__;color:__TEXT__}
+[data-testid="stDataFrame"]{border:1px solid __BORDER__;border-radius:12px}
+.stButton>button{border-color:__BORDER__}
+[data-testid="stBaseButton-secondary"],[data-testid="stDownloadButton"] button{background:__CARD__;color:__TEXT__}
+[data-testid="stChatInput"]{background:__CARD__;border:1px solid __BORDER__;border-radius:14px}
+[data-testid="stChatInput"]>div{background:transparent}
 .st-key-ask_ai_fab{position:fixed;right:22px;bottom:108px;z-index:1000001;width:auto}
 .st-key-ask_ai_fab button{border-radius:99px;padding:.65rem 1.15rem;font-weight:700;
-  background:linear-gradient(120deg,#5b2ec9,#0e7490);color:#fff;border:none;
-  box-shadow:0 8px 24px rgba(27,17,69,.35)}
+  background:linear-gradient(120deg,#2563eb,#0891b2);color:#fff;border:none;
+  box-shadow:0 8px 24px rgba(15,36,71,.4)}
 .st-key-ask_ai_fab button:hover{filter:brightness(1.12);color:#fff}
-/* Floating go-to-top button: hidden until the page is scrolled */
 #go-top{position:fixed;right:30px;bottom:24px;z-index:1000001;width:48px;height:48px;
   border-radius:50%;display:flex;align-items:center;justify-content:center;
-  background:#1b1145;color:#fff;font-size:22px;text-decoration:none;
-  box-shadow:0 8px 24px rgba(27,17,69,.35);opacity:0;pointer-events:none;
+  background:#1e3a8a;color:#fff;font-size:22px;text-decoration:none;
+  box-shadow:0 8px 24px rgba(15,36,71,.4);opacity:0;pointer-events:none;
   transition:opacity .25s ease}
 #go-top.show{opacity:.96;pointer-events:auto}
-#go-top:hover{background:#5b2ec9;color:#fff}
-</style><div class="hero" id="top"><h1>🎯 Spend It Right</h1><p>Back creators with evidence, not follower counts.</p><span class="team">⚡ Team PunkkX</span></div>
+#go-top:hover{background:#2563eb;color:#fff}
+</style>"""
+for _k, _v in [("__BG__", _T["bg"]), ("__SIDEBAR__", _T["sidebar"]),
+               ("__TEXT__", _T["text"]), ("__MUTED__", _T["muted"]),
+               ("__CARD__", _T["card"]), ("__BORDER__", _T["border"]),
+               ("__INPUT__", _T["input_bg"]), ("__BOTTOM__", _T["bottom"]),
+               ("__HERO__", _T["hero"]), ("__ACCENT__", _T["accent"]),
+               ("__ALERT__", _T["alert_bg"])]:
+    _css = _css.replace(_k, _v)
+st.markdown(_css + """<div class="hero" id="top"><h1>🎯 Spend It Right</h1><p>Back creators with evidence, not follower counts.</p><span class="team">⚡ Team PunkkX</span></div>
 <a id="go-top" href="#top" title="Go to top" aria-label="Go to top">⬆</a>""",
             unsafe_allow_html=True)
 
@@ -396,6 +448,8 @@ if msg:
     s.go = True
 
 with st.sidebar:
+    st.radio("🎨 Theme", [THEME_LIGHT, THEME_DARK], key="theme_mode",
+             horizontal=True, help="Light blue is the default. Switch to Dark for a deep-blue night theme.")
     st.header("📝 Campaign")
     st.text_input("🎯 Topics", key="f_topics", help="Separate with commas.")
     st.text_input("🚫 Avoid", key="f_avoid", help="Separate with commas.")
