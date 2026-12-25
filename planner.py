@@ -49,6 +49,10 @@ def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=
             dict(hot_topics) if isinstance(hot_topics, dict) else {t: 0.0 for t in hot_topics}
     hot = set(growth)
     meta = creators.set_index("creator_id")
+    # Caption profile: future sponsored caption is unknown at plan time, so
+    # Intel's cap_* slots get the creator's recent-caption profile (mean over
+    # last 10 allowed posts) as proxy; prof_* gets the same values.
+    encoder = models.get("_encoder") if isinstance(models, dict) else None
     rows = []
     for cid, g, seen, recent, followers, doubt in _eligible(posts, creators, date, doubt_df):
         tail = g.caption.tail(20)
@@ -68,6 +72,15 @@ def candidates(posts, creators, date, keywords, avoid, models, widen, use_trend=
         row["doubt"] = float(doubt.doubt[cid]) if use_audit else 0.0
         for col, src in (("creator_name", "name"), ("handle", "handle")):
             row[col] = meta[src][cid] if src in meta.columns and pd.notna(meta[src][cid]) else ""
+        if encoder is not None:
+            prof = caption_matrix(seen.caption.tail(10).values, encoder).mean(axis=0)
+            for j, name in enumerate(CAP_FEATS):
+                row[name] = float(prof[j])
+            for j, name in enumerate(PROF_FEATS):
+                row[name] = float(prof[j])
+            # Human-readable caption signals for evidence text.
+            row["cap_hashtags_avg"] = float(prof[CAP_SIMPLE.index("hashtags")])
+            row["cap_words_avg"] = float(np.expm1(prof[CAP_SIMPLE.index("words_log")]))
         rows.append(row)
     c = pd.DataFrame(rows)
     if c.empty:

@@ -87,37 +87,39 @@
     "later_posts": {
       "n_posts": 6138,
       "n_creators": 315,
-      "mae_model": 0.9274,
+      "mae_model": 0.9054,
       "mae_usual_baseline": 0.9313,
-      "improvement": 0.0039,
+      "improvement": 0.0259,
       "improvement_ci95": [
-        -0.0014,
-        0.0098
+        0.0159,
+        0.0369
       ],
-      "clear_win_vs_usual": false,
-      "coverage_80": 0.7833,
-      "range_width": 2.8347,
+      "clear_win_vs_usual": true,
+      "coverage_80": 0.7879,
+      "range_width": 2.7888,
       "baseline_range_width": 3.1377
     },
     "unseen_creators": {
       "n_posts": 582,
       "n_creators": 32,
-      "mae_model": 0.8867,
+      "mae_model": 0.8501,
       "mae_usual_baseline": 0.9073,
-      "improvement": 0.0205,
+      "improvement": 0.0571,
       "improvement_ci95": [
-        0.0022,
-        0.0391
+        0.0225,
+        0.098
       ],
       "clear_win_vs_usual": true,
-      "coverage_80": 0.7938,
-      "range_width": 2.8758,
+      "coverage_80": 0.7921,
+      "range_width": 2.7145,
       "baseline_range_width": 3.1377
     },
     "baseline_range_log": [
       -1.3695,
       1.7683
-    ]
+    ],
+    "variant": "caption_profile",
+    "features": "history + target-caption stats/TF-IDF SVD + creator recent-caption profile (planner feeds profile as proxy for the unknown future caption); TF-IDF/SVD fitted only on training-window captions of seen creators. Variant comparison: caption_experiment.py / caption_experiment_results.json"
   },
   "trend_scout": {
     "forecast_dates": [
@@ -317,13 +319,13 @@
     },
     "variants": {
       "full": {
-        "total": 155256132,
+        "total": 155616199,
         "per_date": [
-          74682781,
-          19243713,
-          37400447,
+          74765591,
+          19871110,
+          39511269,
           16160674,
-          7768517
+          5307555
         ]
       },
       "most_followed": {
@@ -347,23 +349,23 @@
         ]
       },
       "without_trend": {
-        "total": 153584045,
+        "total": 155616199,
         "per_date": [
-          74682781,
-          19243713,
-          37400447,
-          17107912,
-          5149192
+          74765591,
+          19871110,
+          39511269,
+          16160674,
+          5307555
         ]
       },
       "without_auditor": {
-        "total": 154112662,
+        "total": 157247059,
         "per_date": [
-          74682781,
-          19243713,
-          37400447,
+          74765591,
+          19871110,
+          41142129,
           16160674,
-          6625047
+          5307555
         ]
       },
       "without_intel": {
@@ -384,5 +386,5 @@
     "plan": "200 final-test posts (100 seen + 100 unseen creators, seed 42); prompt gives caption, date and 10 earlier results, never the creator name; publish model name, prompt and all answers.",
     "prompt": "You predict a creator's next post views. Given the caption, date, and the creator's 10 earlier post view counts (oldest to newest), reply with ONLY one number: log((predicted views + 1) / (usual views + 1)), where usual views is the median of the 10 earlier counts. No other text.\nCaption: {caption}\nDate: {date}\nEarlier views: {earlier}"
   },
-  "seconds": 75.6
+  "seconds": 180.0
 }

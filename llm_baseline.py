@@ -61,7 +61,7 @@ def main():
     posts, _ = load()
     samp, (tune, test, end, unseen) = sample(posts)
     models, widen = train_intel(posts, test)
-    df = build(posts[posts.date < end]).set_index(["creator_id", "date"])
+    df = build(posts[posts.date < end], encoder=models.get("_encoder")).set_index(["creator_id", "date"])
     feats = df.loc[list(zip(samp.creator_id, samp.date))].reset_index()
     _, intel_mid, _ = predict(models, feats, widen)
     answers = []

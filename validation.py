@@ -34,7 +34,7 @@ W4 = pd.Timedelta(weeks=4)
 def intel_validation(posts, tune, test, unseen):
     """Same method as evaluate.py tuning mode, returned as data."""
     models, widen = train_intel(posts, tune)
-    df = build(posts[posts.date < test])
+    df = build(posts[posts.date < test], encoder=models.get('_encoder'))
     ev = df[df.date >= tune]
     train_y = df[(df.date < tune) & ~df.creator_id.isin(unseen)].y
     base_lo, base_hi = np.quantile(train_y, [.1, .9])
@@ -63,6 +63,13 @@ def intel_validation(posts, tune, test, unseen):
             "baseline_range_width": round(float(base_hi - base_lo), 4),
         }
     out["baseline_range_log"] = [round(float(base_lo), 4), round(float(base_hi), 4)]
+    out["variant"] = models.get("_variant", "history")
+    out["features"] = ("history + target-caption stats/TF-IDF SVD + creator "
+                       "recent-caption profile (planner feeds profile as proxy "
+                       "for the unknown future caption); TF-IDF/SVD fitted only "
+                       "on training-window captions of seen creators. Variant "
+                       "comparison: caption_experiment.py / "
+                       "caption_experiment_results.json")
     return out, (float(base_lo), float(base_hi))
 
 

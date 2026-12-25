@@ -10,7 +10,13 @@ Three agents feed a planner:
   growth over the next 4 weeks, trained only on windows ending before the plan date.
 - **Influencer Intel** (`core.train_intel`) — trained LightGBM quantile model
   predicting log views vs the creator's usual (median of last 10 allowed posts),
-  with a calibrated 80% range. Prompting an LLM does not count as this model.
+  with a calibrated 80% range. Features: history + caption signals (caption
+  stats, keyword groups, TF-IDF/SVD topics of the target caption — known at
+  publish time) + the creator's recent-caption profile. At plan time the
+  future sponsored caption is unknown, so the planner feeds the recent-caption
+  profile as proxy (documented train/serve difference, tested as-is).
+  TF-IDF/SVD is fitted only on training-window captions of seen creators.
+  Prompting an LLM does not count as this model.
 - **Campaign Auditor** (`agents.audit`) — spike / posting-gap / caption-shift
   anomaly scores per creator.
 - **Planner** (`planner.plan`) — integer program maximising risk-adjusted
@@ -20,6 +26,28 @@ Three agents feed a planner:
 - **LLM layer** (`llm.py`) — reads the brief, settles agent disagreements, and
   answers the manager. It never invents numbers: answers are checked against
   the planner's facts. Any LLM is allowed by the brief; cost per plan is shown.
+
+## Caption features (v8, tuning-window experiment)
+
+`python caption_experiment.py` compares Intel variants on the tuning window
+only (final test never used; TF-IDF/SVD fitted only on training-window
+captions). Results in `caption_experiment_results.json`:
+
+| Variant | Later MAE | Unseen MAE |
+|---|---|---|
+| history only (old) | 0.9274 | 0.8867 |
+| + caption stats/keywords | 0.9181 | 0.8766 |
+| + caption TF-IDF SVD | 0.9148 | 0.8723 |
+| + recent-caption profile only | 0.9243 | 0.8783 |
+| **+ caption + profile (shipped)** | **0.9054** | **0.8501** |
+
+Usual-result baseline: 0.9313 / 0.9073. Shipped variant beats usual and the
+old model with bootstrap CIs excluding zero on both later posts
+(+0.0259 vs usual, CI [0.0159, 0.0369]; +0.0220 vs old, CI [0.0125, 0.0324])
+and unseen creators (+0.0571 vs usual, CI [0.0225, 0.0980]; +0.0366 vs old,
+CI [0.0125, 0.0648]). 80% coverage 78.8% / 79.2%, narrower than baseline.
+Spending-plan tuning earned views (planner proxy): 15.56 Cr vs 15.53 Cr old
+model, still below the 17.05 Cr planner baseline — reported, not hidden.
 
 ## Planner agent weights (tuned, honestly)
 
@@ -114,7 +142,7 @@ Set KEY and AVOID in backtest.py.
 
 ## Still to do
 
-200-post prompted-LLM baseline, caption features, final report (≤6 pages),
+200-post prompted-LLM baseline, final report (≤6 pages),
 2-minute demo video, data note above. Past posts suggest what may work;
 they do not prove what will.
 

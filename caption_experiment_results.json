@@ -1,0 +1,269 @@
+{
+  "window": "tuning",
+  "disclaimer": "Tuning window only \u2014 final test never used.",
+  "prediction": {
+    "history": {
+      "widen": 0.0611,
+      "seconds": 3.2,
+      "later_posts": {
+        "n_posts": 6138,
+        "mae": 0.9274,
+        "mae_usual_baseline": 0.9313,
+        "improvement_vs_usual": 0.0039,
+        "ci95_vs_usual": [
+          -0.0014,
+          0.0098
+        ],
+        "coverage_80": 0.7833,
+        "range_width": 2.8346,
+        "baseline_range_width": 3.1377
+      },
+      "unseen_creators": {
+        "n_posts": 582,
+        "mae": 0.8867,
+        "mae_usual_baseline": 0.9073,
+        "improvement_vs_usual": 0.0205,
+        "ci95_vs_usual": [
+          0.0029,
+          0.0405
+        ],
+        "coverage_80": 0.7938,
+        "range_width": 2.8757,
+        "baseline_range_width": 3.1377
+      }
+    },
+    "caption_simple": {
+      "widen": 0.0563,
+      "seconds": 5.5,
+      "later_posts": {
+        "n_posts": 6138,
+        "mae": 0.9181,
+        "mae_usual_baseline": 0.9313,
+        "improvement_vs_usual": 0.0132,
+        "ci95_vs_usual": [
+          0.0074,
+          0.0198
+        ],
+        "improvement_vs_history": 0.0093,
+        "ci95_vs_history": [
+          0.0045,
+          0.0147
+        ],
+        "coverage_80": 0.7838,
+        "range_width": 2.8072,
+        "baseline_range_width": 3.1377
+      },
+      "unseen_creators": {
+        "n_posts": 582,
+        "mae": 0.8766,
+        "mae_usual_baseline": 0.9073,
+        "improvement_vs_usual": 0.0306,
+        "ci95_vs_usual": [
+          0.0094,
+          0.0583
+        ],
+        "improvement_vs_history": 0.0101,
+        "ci95_vs_history": [
+          -0.0067,
+          0.0276
+        ],
+        "coverage_80": 0.8024,
+        "range_width": 2.79,
+        "baseline_range_width": 3.1377
+      }
+    },
+    "caption": {
+      "widen": 0.0567,
+      "seconds": 9.8,
+      "later_posts": {
+        "n_posts": 6138,
+        "mae": 0.9148,
+        "mae_usual_baseline": 0.9313,
+        "improvement_vs_usual": 0.0165,
+        "ci95_vs_usual": [
+          0.0104,
+          0.0227
+        ],
+        "improvement_vs_history": 0.0126,
+        "ci95_vs_history": [
+          0.0074,
+          0.0177
+        ],
+        "coverage_80": 0.7836,
+        "range_width": 2.8023,
+        "baseline_range_width": 3.1377
+      },
+      "unseen_creators": {
+        "n_posts": 582,
+        "mae": 0.8723,
+        "mae_usual_baseline": 0.9073,
+        "improvement_vs_usual": 0.0349,
+        "ci95_vs_usual": [
+          0.0134,
+          0.0623
+        ],
+        "improvement_vs_history": 0.0144,
+        "ci95_vs_history": [
+          -0.0032,
+          0.0343
+        ],
+        "coverage_80": 0.799,
+        "range_width": 2.771,
+        "baseline_range_width": 3.1377
+      }
+    },
+    "profile": {
+      "widen": 0.0607,
+      "seconds": 9.6,
+      "later_posts": {
+        "n_posts": 6138,
+        "mae": 0.9243,
+        "mae_usual_baseline": 0.9313,
+        "improvement_vs_usual": 0.0071,
+        "ci95_vs_usual": [
+          0.0018,
+          0.0125
+        ],
+        "improvement_vs_history": 0.0032,
+        "ci95_vs_history": [
+          0.0001,
+          0.0061
+        ],
+        "coverage_80": 0.7819,
+        "range_width": 2.8085,
+        "baseline_range_width": 3.1377
+      },
+      "unseen_creators": {
+        "n_posts": 582,
+        "mae": 0.8783,
+        "mae_usual_baseline": 0.9073,
+        "improvement_vs_usual": 0.029,
+        "ci95_vs_usual": [
+          0.0114,
+          0.0507
+        ],
+        "improvement_vs_history": 0.0084,
+        "ci95_vs_history": [
+          -0.0009,
+          0.0185
+        ],
+        "coverage_80": 0.7973,
+        "range_width": 2.821,
+        "baseline_range_width": 3.1377
+      }
+    },
+    "caption_profile": {
+      "widen": 0.0668,
+      "seconds": 17.7,
+      "later_posts": {
+        "n_posts": 6138,
+        "mae": 0.9054,
+        "mae_usual_baseline": 0.9313,
+        "improvement_vs_usual": 0.0259,
+        "ci95_vs_usual": [
+          0.0161,
+          0.037
+        ],
+        "improvement_vs_history": 0.022,
+        "ci95_vs_history": [
+          0.0125,
+          0.0324
+        ],
+        "coverage_80": 0.7879,
+        "range_width": 2.7889,
+        "baseline_range_width": 3.1377
+      },
+      "unseen_creators": {
+        "n_posts": 582,
+        "mae": 0.8501,
+        "mae_usual_baseline": 0.9073,
+        "improvement_vs_usual": 0.0571,
+        "ci95_vs_usual": [
+          0.0227,
+          0.1
+        ],
+        "improvement_vs_history": 0.0366,
+        "ci95_vs_history": [
+          0.0125,
+          0.0648
+        ],
+        "coverage_80": 0.7921,
+        "range_width": 2.7145,
+        "baseline_range_width": 3.1377
+      }
+    }
+  },
+  "spending": {
+    "plan_dates": [
+      "2026-08-03",
+      "2026-08-10",
+      "2026-08-17",
+      "2026-08-24",
+      "2026-08-31"
+    ],
+    "variants": {
+      "history": {
+        "total": 155256132,
+        "per_date": [
+          74682781,
+          19243713,
+          37400447,
+          16160674,
+          7768517
+        ]
+      },
+      "caption": {
+        "total": 160420886,
+        "per_date": [
+          74765591,
+          19871110,
+          42982474,
+          16160674,
+          6641037
+        ]
+      },
+      "profile": {
+        "total": 152292429,
+        "per_date": [
+          69200250,
+          22893219,
+          35384333,
+          16160674,
+          8653953
+        ]
+      },
+      "caption_profile": {
+        "total": 155616199,
+        "per_date": [
+          74765591,
+          19871110,
+          39511269,
+          16160674,
+          5307555
+        ]
+      },
+      "planner_baseline": {
+        "total": 170459667,
+        "per_date": [
+          75175054,
+          25270238,
+          41395696,
+          23569081,
+          5049598
+        ]
+      },
+      "most_followed": {
+        "total": 63168608,
+        "per_date": [
+          13954543,
+          6419884,
+          5039032,
+          33437482,
+          4317667
+        ]
+      }
+    },
+    "note": "cap_* slots fed with recent-caption profile proxy at plan time; LLM settle excluded; encoder refit per date on its training window only."
+  },
+  "seconds": 380.4
+}

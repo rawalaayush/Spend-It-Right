@@ -7,7 +7,7 @@ posts, _ = load()
 tune, test, end, unseen = splits(posts)
 start, stop = (test, end) if "--final" in sys.argv else (tune, test)
 models, widen = train_intel(posts, start)
-df = build(posts[posts.date < stop])
+df = build(posts[posts.date < stop], encoder=models.get('_encoder'))
 ev = df[df.date >= start]
 base_lo, base_hi = np.quantile(df[(df.date < tune) & ~df.creator_id.isin(unseen)].y, [.1, .9])
 rng = np.random.default_rng(SEED)

@@ -359,7 +359,7 @@ if make:
 if not s.get("go"):
     a, b, d = st.columns(3)
     for col, title, text in [(a, "📈 Trend Scout", "Forecasts which topics will grow over the next 4 weeks (time-series model on hashtag counts)."),
-                             (b, "🔮 Influencer Intel", "Predicts each creator's next-post views vs their usual, with an 80% low-high range (trained LightGBM quantile model)."),
+                             (b, "🔮 Influencer Intel", "Predicts each creator's next-post views vs their usual, with an 80% low-high range (trained LightGBM quantile model using history + caption signals)."),
                              (d, "🛡️ Campaign Auditor", "Flags unusual creator histories: spikes, posting gaps, topic shifts.")]:
         with col.container(border=True):
             st.subheader(title); st.write(text)
@@ -526,7 +526,9 @@ def render_validation():
         hide_index=True, width="stretch")
     st.caption("Target: log((views+1)/(usual+1)); usual = median of latest 10 allowed "
                "posts. CI resamples creators 1,000 times. Coverage should be 75-85% "
-               "and narrower than the baseline range.")
+               "and narrower than the baseline range. Intel uses history + caption "
+               "features (target caption known at publish time) + recent-caption "
+               "profile; variant comparison in caption_experiment_results.json.")
     st.subheader("📈 Trend Scout vs baselines (top-10 hits)")
     st.dataframe(pd.DataFrame([
         {"Forecast date": r["date"], "Topics in pool": str(r["topics_in_pool"]),
@@ -644,10 +646,17 @@ with t2:
         "Uplift": [f"{x:+.0%}" for x in p.uplift],
         "80% range/post": [f"{views(a / n)} – {views(b / n)}" for a, b, n in zip(p.low, p.high, p.posts)],
         "Topic fit (recent posts)": [f"{x:.0%}" for x in p.topic_fit],
+        "Caption profile (avg hashtags/words)": [
+            f"{h:.1f} / {w:.0f}" if pd.notna(h) else "—"
+            for h, w in zip(p.get("cap_hashtags_avg", [None] * len(p)),
+                            p.get("cap_words_avg", [None] * len(p)))],
         "Trend boost": [f"+{x - 1:.0%}" for x in p.trend_boost]})
     st.dataframe(intel, hide_index=True, width="stretch")
     st.caption("Method: trained LightGBM quantile model (10th/50th/90th percentile of log views vs "
-               "usual), range calibrated on held-out weeks. Prompting an LLM does not count as this model.")
+               "usual) on history + caption features (caption stats, keyword groups, TF-IDF/SVD topics) "
+               "and each creator's recent-caption profile; at plan time the profile stands in for the "
+               "unknown future sponsored caption. Range calibrated on held-out weeks. "
+               "Prompting an LLM does not count as this model.")
     st.subheader("🛡️ Campaign Auditor — doubt evidence (chosen creators)")
     aud = pd.DataFrame({
         "Creator": [label(x) for x in p.itertuples()],

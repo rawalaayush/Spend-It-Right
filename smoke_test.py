@@ -9,7 +9,7 @@ for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY"):
 
 import pandas as pd
 import llm
-from core import load, train_intel
+from core import load, train_intel, INTEL_VARIANT, caption_simple, CAP_SIMPLE
 from planner import candidates, plan, funnel, constraint_check, agent_effects, TREND_W, AUDIT_W
 
 
@@ -199,7 +199,12 @@ def main():
           f"{posts.date.min().date()} to {posts.date.max().date()}")
     models, widen = train_intel(posts, date - pd.Timedelta(days=7))
 
+    # Caption features (v8): encoder fitted, profile columns on candidates.
+    assert models.get("_variant") == INTEL_VARIANT and models.get("_encoder") is not None
+    assert caption_simple(["How to glow? #skincare #beauty ✨"]).shape == (1, len(CAP_SIMPLE))
     c = candidates(posts, creators, date, ["skincare", "beauty"], ["cure"], models, widen)
+    assert "cap_hashtags_avg" in c and c.cap_hashtags_avg.notna().all()
+    print(f"Intel variant {INTEL_VARIANT} with caption features ✓")
     print(f"Default brief candidates: {len(c)}")
     assert len(c) >= 4
     clash = c[c.hot.map(bool) & (c.doubt > .8)].nlargest(10, "expected")
@@ -244,6 +249,7 @@ def main():
         assert v["spending_plan"]["variants"]["full"]["total"] > \
             v["spending_plan"]["variants"]["most_followed"]["total"]
         assert "PENDING" in v["llm_baseline"]["status"]
+        assert v["influencer_intel"].get("variant") == INTEL_VARIANT
         print("validation_results.json sane (tuning only, baselines present ✓)")
     print("SMOKE TEST PASSED")
 
