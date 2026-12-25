@@ -47,7 +47,7 @@ FEAT_SETS = {
     "caption_profile": FEATS + CAP_FEATS + PROF_FEATS,
 }
 # Shipped variant: chosen by tuning-window experiment, never final test.
-# (Updated after caption_experiment.py results; see CHANGES-v8.md.)
+# (Chosen by caption_experiment.py on the tuning window.)
 INTEL_VARIANT = "caption_profile"
 
 

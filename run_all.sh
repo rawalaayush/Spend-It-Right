@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if [ ! -f data/posts.csv ]; then
-  python make_demo_data.py
+  echo "data/posts.csv missing — collect it with collect_youtube.py first." >&2
+  exit 1
 fi
 python evaluate.py
 python smoke_test.py
