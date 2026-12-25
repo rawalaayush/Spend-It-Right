@@ -1,6 +1,6 @@
 numpy
 pandas
-lightgbm
+lightgbm>=4,<5
 scipy>=1.9
 streamlit
 altair

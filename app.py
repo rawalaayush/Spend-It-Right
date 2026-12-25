@@ -2,7 +2,7 @@ import copy, hashlib, json, os, re, time, numpy as np, pandas as pd, streamlit a
 import altair as alt
 import llm
 from agents import trends, audit, CONCERN_MEANING
-from core import load, train_intel
+from core import load, train_intel, load_intel_artifact
 from planner import candidates, plan, funnel, constraint_check, agent_effects, TREND_W, AUDIT_W
 
 # Streamlit Secrets -> environment, so llm.py can find the key (never hard-code keys)
@@ -82,9 +82,8 @@ h1,h2,h3,h4,h5,h6{color:__TEXT__}
 #go-top{position:fixed;right:30px;bottom:24px;z-index:1000001;width:48px;height:48px;
   border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:#1e3a8a;color:#fff;font-size:22px;text-decoration:none;
-  box-shadow:0 8px 24px rgba(15,36,71,.4);opacity:0;pointer-events:none;
-  transition:opacity .25s ease}
-#go-top.show{opacity:.96;pointer-events:auto}
+  box-shadow:0 8px 24px rgba(15,36,71,.4);opacity:.96}
+html{scroll-behavior:smooth}
 #go-top:hover{background:#2563eb;color:#fff}
 </style>"""
 for _k, _v in [("__BG__", _T["bg"]), ("__SIDEBAR__", _T["sidebar"]),
@@ -98,41 +97,11 @@ st.markdown(_css + """<div class="hero" id="top"><h1>🎯 Spend It Right</h1><p>
 <a id="go-top" href="#top" title="Go to top" aria-label="Go to top">⬆</a>""",
             unsafe_allow_html=True)
 
-# Show the go-to-top button only after scrolling, and smooth-scroll on click.
-# Runs in a zero-height component iframe reaching into the parent page;
-# the plain #top anchor above is the fallback if scripts are blocked.
-st.iframe("""<script>
-(function(){
-  var doc = window.parent.document;
-  function scroller(){
-    return doc.querySelector('[data-testid="stMain"]')
-        || doc.querySelector('section.main')
-        || doc.documentElement;
-  }
-  function update(){
-    var btn = doc.getElementById('go-top');
-    if(!btn) return;
-    var sc = scroller();
-    var y = (sc && sc.scrollTop) || window.parent.scrollY || 0;
-    btn.classList.toggle('show', y > 350);
-  }
-  if(!window.parent.__punkkxGoTop){
-    window.parent.__punkkxGoTop = true;
-    doc.addEventListener('scroll', update, true);
-    window.parent.addEventListener('scroll', update, true);
-    doc.addEventListener('click', function(e){
-      var btn = doc.getElementById('go-top');
-      if(btn && (e.target === btn || btn.contains(e.target))){
-        e.preventDefault();
-        var sc = scroller();
-        if(sc && sc.scrollTo) sc.scrollTo({top:0, behavior:'smooth'});
-        window.parent.scrollTo({top:0, behavior:'smooth'});
-      }
-    }, true);
-  }
-  update();
-})();
-</script>""", height=1, width=1)
+# Go-to-top is a plain always-visible anchor link (fixed position, above
+# the Ask AI pill). The earlier JS show-on-scroll version relied on a
+# component iframe reaching into the parent page, which does not work on
+# Streamlit Cloud (button never appeared there) and rendered a blank
+# pale rectangle. An anchor needs no script and works everywhere.
 
 # Floating AI chat toggle: chat stays hidden (cleaner page) until clicked.
 st.session_state.setdefault("chat_open", False)
@@ -182,7 +151,13 @@ def load_data():
 @st.cache_resource
 def trained():
     posts, _, date = load_data()
-    return train_intel(posts, date - pd.Timedelta(days=7))
+    upto = date - pd.Timedelta(days=7)
+    # Pre-trained artifacts (models/, made by train_models.py) load in
+    # ~1s; training from scratch took ~45s for the first visitor on
+    # Streamlit Cloud. Same train_intel() call produced them, so plan
+    # numbers are unchanged. Missing/mismatched artifacts -> train.
+    hit = load_intel_artifact(posts, upto)
+    return hit if hit is not None else train_intel(posts, upto)
 
 
 @st.cache_resource
@@ -214,7 +189,7 @@ def run(cfg, status=None):
     say = (lambda t: status.write(t)) if status is not None else (lambda t: None)
     say("📂 Loading creator data…")
     load_data()
-    say("🔮 Influencer Intel: training the view-prediction model (first run only)…")
+    say("🔮 Influencer Intel: loading the view-prediction model…")
     trained()
     say("📈 Trend Scout + 🛡️ Campaign Auditor: forecasting topics, checking histories…")
     agent_outputs()
@@ -480,7 +455,7 @@ if not s.get("go"):
             st.subheader(title); st.write(text)
     st.info("Write your brief in the sidebar, then press **Make plan**. A planner combines the three "
             "agents, settles disagreements, and splits the budget under the brief's limits. "
-            "The first plan trains the models and shows each stage; after that, plans are cached and fast. "
+            "The first plan loads the pre-trained models and shows each stage; after that, plans are cached and fast. "
             "Questions about the plan? Click **🤖 Ask AI** at the bottom-right.")
     st.stop()
 
@@ -492,7 +467,7 @@ key = cfg_key(s.cfg)
 cache = s.get("plan_cache")
 replanned = not (cache and cache.get("key") == key)
 if replanned:
-    with st.status("Asking the agents… (first plan trains the models; later plans are cached)",
+    with st.status("Asking the agents…",
                    expanded=True) as status:
         res = run(s.cfg, status)
         status.update(label="Plan ready" if res is not None else "No valid plan for this brief",

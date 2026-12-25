@@ -274,3 +274,73 @@ def train_intel(posts, upto, variant=None):
     models["_encoder"] = encoder
     models["_variant"] = variant
     return models, widen
+
+# ---- pre-trained Intel artifacts (v11 speed) ----------------------------
+# Training Intel from scratch takes ~30s locally / ~45s on Streamlit
+# Cloud (LightGBM quantile x3 + caption TF-IDF/SVD + feature build),
+# which the first visitor pays. Instead the shipped app loads artifacts
+# produced by train_models.py from the SAME train_intel() call the app
+# used to make, so predictions/numbers are unchanged. If artifacts are
+# missing or don't match the data on disk, load returns None and the
+# app falls back to training (correct, just slow).
+ARTIFACT_DIR = "models"
+
+
+def _artifact_meta(posts, upto, variant):
+    return dict(variant=variant, feats=FEAT_SETS[variant],
+                upto=str(pd.Timestamp(upto).date()),
+                posts_rows=int(len(posts)),
+                posts_max_date=str(posts.date.max().date()),
+                creators=int(posts.creator_id.nunique()), seed=SEED)
+
+
+def save_intel_artifact(models, widen, posts, upto, out=ARTIFACT_DIR):
+    """Write boosters + caption encoder + metadata to `out/`."""
+    import json
+    os.makedirs(out, exist_ok=True)
+    for q in (0.1, 0.5, 0.9):
+        models[q].save_model(os.path.join(out, f"intel_q{int(q * 100)}.txt"))
+    enc = models.get("_encoder")
+    if enc is not None:
+        vocab = [None] * len(enc.vocab_)
+        for term, i in enc.vocab_.items():
+            vocab[i] = term
+        np.savez_compressed(os.path.join(out, "caption_encoder.npz"),
+                            vocab=np.array(vocab), idf=enc.idf_,
+                            components=enc.components_)
+    meta = _artifact_meta(posts, upto, models.get("_variant", INTEL_VARIANT))
+    meta["widen"] = float(widen)
+    meta["lightgbm"] = lgb.__version__
+    with open(os.path.join(out, "intel_meta.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+    return meta
+
+
+def load_intel_artifact(posts, upto, variant=None, src=ARTIFACT_DIR):
+    """(models, widen) from artifacts, or None if missing/mismatched."""
+    import json
+    variant = variant or INTEL_VARIANT
+    try:
+        with open(os.path.join(src, "intel_meta.json")) as f:
+            meta = json.load(f)
+        want = _artifact_meta(posts, upto, variant)
+        if any(meta.get(k) != v for k, v in want.items()):
+            return None
+        models = {q: lgb.Booster(model_file=os.path.join(
+            src, f"intel_q{int(q * 100)}.txt")) for q in (0.1, 0.5, 0.9)}
+        encoder = None
+        if variant != "history":
+            z = np.load(os.path.join(src, "caption_encoder.npz"),
+                        allow_pickle=False)
+            encoder = CaptionSVD()
+            encoder.vocab_ = {t: i for i, t in enumerate(z["vocab"].tolist())}
+            encoder.idf_ = z["idf"]
+            encoder.components_ = z["components"]
+            if encoder.components_.shape != (N_SVD, len(encoder.vocab_)):
+                return None
+        models["_feats"] = meta["feats"]
+        models["_encoder"] = encoder
+        models["_variant"] = variant
+        return models, float(meta["widen"])
+    except Exception:
+        return None
