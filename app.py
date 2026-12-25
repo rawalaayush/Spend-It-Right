@@ -16,23 +16,80 @@ for _k in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY",
 
 st.set_page_config(page_title="Spend It Right", page_icon="🎯", layout="wide")
 st.markdown("""<style>
-.stApp{background-image:
- radial-gradient(circle at 12% 8%,rgba(139,92,246,.30),transparent 38%),
- radial-gradient(circle at 92% 18%,rgba(34,211,238,.24),transparent 36%),
- radial-gradient(circle at 70% 95%,rgba(236,72,153,.20),transparent 42%),
- radial-gradient(rgba(139,92,246,.22) 1px,transparent 1.6px);
- background-size:auto,auto,auto,24px 24px;background-attachment:fixed}
+/* Plain cooler background: one calm light gradient, no dots/glows/patterns.
+   Theme is pinned light in .streamlit/config.toml so text contrast holds. */
+.stApp{background:linear-gradient(180deg,#eef3ff 0%,#f6f9ff 45%,#eaf6f7 100%);color:#14213d}
 [data-testid="stHeader"]{background:transparent}
-[data-testid="stBottom"]>div{background:transparent}
-[data-testid="stSidebar"]{background-image:linear-gradient(180deg,rgba(139,92,246,.20),rgba(34,211,238,.08))}
-[data-testid="stVerticalBlockBorderWrapper"]{border-radius:16px}
-.hero{box-shadow:0 14px 40px rgba(91,46,201,.35)}
-.hero{padding:28px 32px;border-radius:18px;background:linear-gradient(120deg,#1b1145,#5b2ec9 60%,#0e7490);color:#fff;margin-bottom:18px}
-.hero h1{margin:0;padding:0;font-size:2.4rem;color:#fff}.hero p{margin:6px 0 0;opacity:.85}
+[data-testid="stBottom"]>div{background:rgba(246,249,255,.92)}
+[data-testid="stSidebar"]{background:#e7edfb}
+[data-testid="stVerticalBlockBorderWrapper"]{border-radius:16px;background:rgba(255,255,255,.65)}
+.hero{box-shadow:0 10px 28px rgba(27,17,69,.25)}
+.hero{padding:28px 32px;border-radius:18px;background:linear-gradient(120deg,#1b1145,#3b2a8f 65%,#0e7490);color:#fff;margin-bottom:18px}
+.hero h1{margin:0;padding:0;font-size:2.4rem;color:#fff}.hero p{margin:6px 0 0;opacity:.88}
 .team{display:inline-block;margin-top:14px;padding:4px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.5);font-weight:700}
-[data-testid="stMetric"]{border:1px solid rgba(139,92,246,.4);border-radius:14px;padding:14px 18px;background:rgba(139,92,246,.08)}
-</style><div class="hero"><h1>🎯 Spend It Right</h1><p>Back creators with evidence, not follower counts.</p><span class="team">⚡ Team PunkkX</span></div>""",
+[data-testid="stMetric"]{border:1px solid rgba(91,46,201,.35);border-radius:14px;padding:14px 18px;background:rgba(255,255,255,.75)}
+/* Floating Ask AI chat toggle (Streamlit button, fixed to the side) */
+.st-key-ask_ai_fab{position:fixed;right:22px;bottom:108px;z-index:1000001;width:auto}
+.st-key-ask_ai_fab button{border-radius:99px;padding:.65rem 1.15rem;font-weight:700;
+  background:linear-gradient(120deg,#5b2ec9,#0e7490);color:#fff;border:none;
+  box-shadow:0 8px 24px rgba(27,17,69,.35)}
+.st-key-ask_ai_fab button:hover{filter:brightness(1.12);color:#fff}
+/* Floating go-to-top button: hidden until the page is scrolled */
+#go-top{position:fixed;right:30px;bottom:24px;z-index:1000001;width:48px;height:48px;
+  border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:#1b1145;color:#fff;font-size:22px;text-decoration:none;
+  box-shadow:0 8px 24px rgba(27,17,69,.35);opacity:0;pointer-events:none;
+  transition:opacity .25s ease}
+#go-top.show{opacity:.96;pointer-events:auto}
+#go-top:hover{background:#5b2ec9;color:#fff}
+</style><div class="hero" id="top"><h1>🎯 Spend It Right</h1><p>Back creators with evidence, not follower counts.</p><span class="team">⚡ Team PunkkX</span></div>
+<a id="go-top" href="#top" title="Go to top" aria-label="Go to top">⬆</a>""",
             unsafe_allow_html=True)
+
+# Show the go-to-top button only after scrolling, and smooth-scroll on click.
+# Runs in a zero-height component iframe reaching into the parent page;
+# the plain #top anchor above is the fallback if scripts are blocked.
+st.iframe("""<script>
+(function(){
+  var doc = window.parent.document;
+  function scroller(){
+    return doc.querySelector('[data-testid="stMain"]')
+        || doc.querySelector('section.main')
+        || doc.documentElement;
+  }
+  function update(){
+    var btn = doc.getElementById('go-top');
+    if(!btn) return;
+    var sc = scroller();
+    var y = (sc && sc.scrollTop) || window.parent.scrollY || 0;
+    btn.classList.toggle('show', y > 350);
+  }
+  if(!window.parent.__punkkxGoTop){
+    window.parent.__punkkxGoTop = true;
+    doc.addEventListener('scroll', update, true);
+    window.parent.addEventListener('scroll', update, true);
+    doc.addEventListener('click', function(e){
+      var btn = doc.getElementById('go-top');
+      if(btn && (e.target === btn || btn.contains(e.target))){
+        e.preventDefault();
+        var sc = scroller();
+        if(sc && sc.scrollTo) sc.scrollTo({top:0, behavior:'smooth'});
+        window.parent.scrollTo({top:0, behavior:'smooth'});
+      }
+    }, true);
+  }
+  update();
+})();
+</script>""", height=1, width=1)
+
+# Floating AI chat toggle: chat stays hidden (cleaner page) until clicked.
+st.session_state.setdefault("chat_open", False)
+with st.container(key="ask_ai_fab"):
+    _chat_label = "✕ Close chat" if st.session_state.chat_open else "🤖 Ask AI"
+    if st.button(_chat_label, key="ask_ai_btn",
+                 help="Ask questions about the plan or change it, e.g. Why was the first creator picked? / Cut the budget to ₹6,00,000"):
+        st.session_state.chat_open = not st.session_state.chat_open
+        st.rerun()
 if os.path.exists("data/SYNTHETIC"):
     st.error("Demo data: creators and results are made up.")
 
@@ -312,7 +369,11 @@ def from_brief():
 if "f_topics" not in s:
     sync()
 
-msg = st.chat_input("Ask a question or change the plan — e.g. Why not <creator_id>? / Cut the budget to ₹6,00,000")
+msg = None
+if s.get("chat_open"):
+    msg = st.chat_input("Ask a question or change the plan — e.g. Why was the first creator picked? / Cut the budget to ₹6,00,000")
+if msg:
+    s.chat_open = True
 before = copy.deepcopy(s.cfg)
 change_intent = False
 if msg:
@@ -365,7 +426,8 @@ if not s.get("go"):
             st.subheader(title); st.write(text)
     st.info("Write your brief in the sidebar, then press **Make plan**. A planner combines the three "
             "agents, settles disagreements, and splits the budget under the brief's limits. "
-            "The first plan trains the models and shows each stage; after that, plans are cached and fast.")
+            "The first plan trains the models and shows each stage; after that, plans are cached and fast. "
+            "Questions about the plan? Click **🤖 Ask AI** at the bottom-right.")
     st.stop()
 
 # Plan cache: recompute ONLY when the plan-relevant cfg changed. A pure
@@ -403,7 +465,7 @@ if res is None:
         s.chat += [("user", msg), ("assistant",
                     "No plan could be built: " + "; ".join(f"{k}: {v}" for k, v in counts.items())
                     + ". Topics present in the data: " + ", ".join(nearest))]
-    if s.chat:
+    if s.chat and s.get("chat_open"):
         with st.expander("💬 Chat history", expanded=True):
             for role, text in s.chat:
                 st.chat_message(role).write(text)
@@ -431,7 +493,7 @@ if msg:
         reply = llm.answer(msg, facts(p, rej, c, dec, s.cfg, ctx), ctx)
     s.chat += [("user", msg), ("assistant", reply)]
 
-if s.chat:
+if s.chat and s.get("chat_open"):
     with st.expander("💬 Chat history", expanded=True):
         for role, text in s.chat:
             st.chat_message(role).write(text)
@@ -801,8 +863,14 @@ with t5:
                    "tuning window only, never the final test. Full grid in tuning_results.json.")
 
 with t6:
-    if not s.chat:
-        st.write("Type in the box below, for example: *Why not* followed by a creator ID, "
+    if not s.get("chat_open"):
+        st.write("Click **🤖 Ask AI** at the bottom-right to open the chat, then ask for example: "
+                 "*Why was the first creator picked?* or *Cut the budget to ₹6,00,000*.")
+        if st.button("🤖 Open Ask AI chat", key="open_chat_btn"):
+            s.chat_open = True
+            st.rerun()
+    elif not s.chat:
+        st.write("Chat is open at the bottom. Ask for example: *Why was the first creator picked?* "
                  "or *Cut the budget to ₹6,00,000*.")
     for role, text in s.chat:
         st.chat_message(role).write(text)
